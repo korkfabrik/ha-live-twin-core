@@ -1,0 +1,10 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "HA Live Twin Core",
+        "description": "Serves house models to signed-in users only.\n\nModel folder: `{ordner}`\n\nModels found: {anzahl}"
+      }
+    }
+  }
+}

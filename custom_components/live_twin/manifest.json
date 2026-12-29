@@ -1,0 +1,13 @@
+{
+  "domain": "live_twin",
+  "name": "HA Live Twin Core",
+  "codeowners": ["@korkfabrik"],
+  "config_flow": true,
+  "dependencies": ["http"],
+  "documentation": "https://github.com/korkfabrik/ha-live-twin-core",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/korkfabrik/ha-live-twin-core/issues",
+  "single_config_entry": true,
+  "version": "0.1.0"
+}
