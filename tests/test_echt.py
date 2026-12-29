@@ -30,7 +30,8 @@ def ha(tmp_path_factory):
     (cfg / "live_twin").mkdir()
     (cfg / "live_twin" / "eg.glb").write_bytes(MODELL)
     hass = [sys.executable, "-m", "homeassistant"]
-    subprocess.run([*hass, "--script", "auth", "-c", str(cfg), "add", "test", "nur-hier"], check=True, capture_output=True)
+    r = subprocess.run([*hass, "--script", "auth", "-c", str(cfg), "add", "test", "nur-hier"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
     with (cfg / "log.txt").open("w") as log:
         p = subprocess.Popen([*hass, "-c", str(cfg)], stdout=log, stderr=log)
         try:
