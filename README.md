@@ -30,7 +30,7 @@ Datei im Ordner ersetzen, fertig. Der Browser fragt bei jedem Laden nach und üb
 
 ## Entwickeln
 
-`pip install -r tests/requirements.txt`, dann `pytest`. Die Tests starten ein eigenes Home Assistant mit einem erfundenen Modell. Echte Hausmodelle, Adressen und Entity-IDs gehören nicht in dieses Repo.
+In einer eigenen Python-Umgebung (venv) `pip install -r tests/requirements.txt`, dann `pytest`. Die Tests starten ein eigenes Home Assistant mit einem erfundenen Modell. Echte Hausmodelle, Adressen und Entity-IDs gehören nicht in dieses Repo.
 
 ## Rechte
 
