@@ -1,0 +1,8 @@
+# Hausmodelle gehören nie in dieses Repo
+*.glb
+*.glb.gz
+/live_twin/
+eingang/
+__pycache__/
+.venv/
+.pytest_cache/
