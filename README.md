@@ -2,13 +2,17 @@
 
 Integration für Home Assistant. Sie liefert deine 3D-Hausmodelle an die Karte [HA Live Twin](https://github.com/korkfabrik/ha-live-twin) aus, aber nur an angemeldete Nutzer. Unter `/config/www` (`/local/`) könnte sie jeder herunterladen, der die Adresse kennt.
 
-Ein Haus steckt hier nicht drin, die Modelle bringst du selbst mit.
+Ein Haus steckt hier nicht drin, die Modelle bringst du selbst mit. Die Karte läuft auch ohne diese Integration, dann ohne diesen Schutz.
+
+## Grundsatz: Hausmodelle bleiben zu Hause
+
+Ein 3D-Modell verrät Grundriss, Fenster, Türen und oft, wo Kameras und Schlösser sitzen. Lege es deshalb nicht in die Cloud, auch nicht in ein privates GitHub-Repo. Das ginge zwar, aber ein falscher Klick oder ein verlorenes Passwort macht den Plan öffentlich. Alle drei Wege unten bleiben im eigenen Netz, und die Integration schickt nichts ins Internet.
 
 ## Einrichten
 
 1. Einstellungen, Marketplace, „Add from link“: die Adresse dieses Repos eintragen, Typ Integration. Installieren und Home Assistant neu starten.
-2. Im Ordner `/config` einen Ordner `live_twin` anlegen und die Modelle (`.glb` oder `.glb.gz`) hineinlegen, zum Beispiel über Samba.
-3. Einstellungen, Geräte & Dienste, Integration hinzufügen: „HA Live Twin Core“. Das Fenster zeigt den Ordner und wie viele Modelle darin liegen.
+2. Einstellungen, Geräte & Dienste, Integration hinzufügen: „HA Live Twin Core“. Den Ordner mit neuen Modellen kannst du gleich wählen (Weg 3) oder leer lassen.
+3. Modelle auf einem der drei Wege einspielen.
 4. In der Karte die Adressen ändern, dafür braucht sie Version 0.10.0 oder neuer:
 
 ```yaml
@@ -17,20 +21,56 @@ modell: /api/live_twin/eg.glb.gz      # vorher /local/haus/eg.glb.gz
 
 5. Läuft alles, die alten Dateien unter `/config/www` löschen. Solange sie dort liegen, bleiben sie offen abrufbar.
 
-## Neue Modelle
+## Drei Wege für neue Modelle
 
-Datei im Ordner ersetzen, fertig. Der Browser fragt bei jedem Laden nach und überträgt das Modell nur, wenn es sich geändert hat. Eine Versionsnummer wie `?v=3` brauchst du nicht mehr. Ein neues Modell erscheint beim nächsten Laden der Karte.
+Erlaubt sind `.glb` und `.glb.gz`. Ein Modell heißt nach seiner Datei ohne Endung: `eg.glb` und `eg.glb.gz` sind beide das Modell `eg`, es zählt die neuere Datei. In der Karte darfst du beide Endungen schreiben.
+
+### 1. Hochladen
+
+Geräte & Dienste, HA Live Twin Core, Zahnrad, „Modell hochladen“. Das geht am Rechner und am Handy, bis 100 MB je Datei. Heißt deine Datei anders als das Modell, etwa `eg_v48.glb`, wählst du darunter aus, welches Modell sie ersetzt. Das neue Modell gilt sofort.
+
+### 2. Selbst pflegen
+
+Dateien direkt in `/config/live_twin/` legen oder ersetzen, zum Beispiel über Samba. Den Ordner legst du an, falls es ihn noch nicht gibt. Auch das gilt sofort, geprüft wird hier nichts.
+
+### 3. Von einer Netzwerkfreigabe holen
+
+Dein Rechner legt neue Modelle auf einer Netzwerkfreigabe ab, Home Assistant holt sie dort.
+
+1. Einstellungen, System, Speicher, Netzwerkspeicher hinzufügen. Als Verwendung „Freigabe“ oder „Medien“ wählen. Der Ordner erscheint dann unter `/share/NAME` oder `/media/NAME`. Leserechte genügen. Läuft Home Assistant als reiner Container, hängst du den Ordner selbst ein.
+2. Den Ordner beim Einrichten der Integration auswählen oder später über das Zahnrad, „Netzwerkfreigabe einstellen“. Tiefer liegende Ordner tippst du als Pfad ein. Unterordner durchsucht die Integration nicht.
+3. Alle fünf Minuten schaut sie nach. Unterscheidet sich ein Modell vom installierten, erscheint „Hausmodelle“ bei den Updates. Nach „Aktualisieren“ gilt es. Passt es dir nicht, überspringst du es.
+
+Verglichen wird der Inhalt, nicht das Datum. Halb kopierte oder kaputte Dateien werden nicht angeboten, sie stehen im Attribut `unlesbar`. Ist die Freigabe weg, läuft das Haus mit den installierten Modellen weiter. Gelöscht wird nie etwas, auch wenn ein Modell von der Freigabe verschwindet.
+
+Lädst du ein Modell zusätzlich von Hand hoch, bietet die Integration danach wieder das von der Freigabe an. Bleib je Modell am besten bei einem Weg.
+
+Soll es ohne Nachfrage gehen, reicht eine Automation: Auslöser `update.hausmodelle` wechselt auf `on`, Aktion `update.install`.
+
+## Neues Modell ansehen
+
+Ein neues Modell erscheint beim nächsten Laden der Karte. Der Browser fragt jedes Mal nach und überträgt es nur, wenn es sich geändert hat. Eine Versionsnummer wie `?v=3` brauchst du nicht mehr.
 
 ## Was sie tut und was nicht
 
-- Sie liest nur Dateien mit `.glb` und `.glb.gz` direkt in `/config/live_twin`, keine Unterordner und keine Verknüpfungen nach außen.
-- Sie schreibt und löscht nichts, auch nicht beim Entfernen. Ins Internet schickt sie nichts.
-- Jeder angemeldete Nutzer deines Home Assistant kann die Modelle laden, nicht nur Administratoren.
-- Updates fassen den Ordner nicht an. In einer Sicherung von `/config` ist er enthalten.
+- Sie liefert nur Modelle direkt aus `/config/live_twin` aus, keine Unterordner und keine Verknüpfungen nach außen.
+- Sie schreibt nur dorthin, und nur wenn du hochlädst oder aktualisierst. Die Freigabe liest sie nur.
+- Hochladen und einstellen dürfen nur Administratoren. Ansehen kann die Modelle jeder angemeldete Nutzer.
+- Ein Ordner unter `/config/www` geht als Freigabe nicht, weil er offen abrufbar wäre.
+- Updates und das Entfernen der Integration lassen deine Modelle liegen. In einer Sicherung von `/config` sind sie enthalten.
+
+## Wenn etwas nicht geht
+
+| Meldung | Ursache |
+|---|---|
+| Karte: „Datei liegt nicht in /config/live_twin …“ | Name in der YAML und Modellname sind verschieden, oder die Integration ist nicht hinzugefügt |
+| „Das ist kein vollständiges GLB-Modell“ | Datei abgebrochen, falsches Format (etwa `.gltf` oder `.zip`) |
+| „Diesen Ordner gibt es nicht …“ | Netzwerkspeicher nicht verbunden oder Pfad vertippt |
+| „Hausmodelle“ ist nicht verfügbar | Die Freigabe antwortet nicht, die Karte läuft weiter |
 
 ## Entwickeln
 
-In einer eigenen Python-Umgebung (venv) `pip install -r tests/requirements.txt`, dann `pytest`. Die Tests starten ein eigenes Home Assistant mit einem erfundenen Modell. Echte Hausmodelle, Adressen und Entity-IDs gehören nicht in dieses Repo.
+In einer eigenen Python-Umgebung (venv) `pip install -r tests/requirements.txt`, dann `pytest`. Die Tests starten ein eigenes Home Assistant mit erfundenen Modellen. Echte Hausmodelle, Adressen und Entity-IDs gehören nicht in dieses Repo.
 
 ## Rechte
 

@@ -1,6 +1,7 @@
 """Gegen ein echtes, frisch gestartetes Home Assistant. Das Modell ist erfunden."""
 
 import asyncio
+import gzip
 import os
 from pathlib import Path
 import shutil
@@ -13,8 +14,10 @@ import aiohttp
 import pytest
 from yarl import URL
 
+from hilfe import glb
+
 WURZEL = Path(__file__).parents[1]
-MODELL = b"glTF" + bytes(range(256)) * 4000  # 1 MB
+MODELL = glb("eins", 1_000_000)
 P = "/api/live_twin/"
 
 
@@ -25,7 +28,7 @@ def ha(tmp_path_factory):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    (cfg / "configuration.yaml").write_text(f"http:\n  server_port: {port}\n  server_host: 127.0.0.1\nauth:\nconfig:\n")
+    (cfg / "configuration.yaml").write_text(f"homeassistant:\n  language: de\nhttp:\n  server_port: {port}\n  server_host: 127.0.0.1\nauth:\nconfig:\n")
     (cfg / "secrets.yaml").write_text("geheim: ja\n")
     (cfg / "live_twin").mkdir()
     (cfg / "live_twin" / "eg.glb").write_bytes(MODELL)
@@ -65,6 +68,7 @@ def test_ablauf(ha):
 
 
 async def ablauf(u, cfg):
+    eigen, frei = cfg / "live_twin", cfg / "frei"
     async with aiohttp.ClientSession() as s:
         h = await anmelden(s, u)
 
@@ -72,20 +76,38 @@ async def ablauf(u, cfg):
             async with s.get(u + pfad, headers={**h, **kopf}) as r:
                 return r.status, await r.read(), r.headers
 
+        async def sende(pfad, daten=None, status=200):
+            async with s.post(u + pfad, json=daten or {}, headers=h) as r:
+                assert r.status == status, await r.text()
+                return await r.json()
+
+        async def entitaet(bis=lambda z: True):
+            for _ in range(60):
+                async with s.get(u + "/api/states/update.hausmodelle", headers=h) as r:
+                    z = await r.json() if r.status == 200 else None
+                if z and bis(z):
+                    return z
+                await asyncio.sleep(0.25)
+            raise AssertionError(z)
+
+        async def lade_hoch(dateiname, inhalt, **mehr):
+            form = aiohttp.FormData()
+            form.add_field("file", inhalt, filename=dateiname)
+            async with s.post(u + "/api/file_upload", data=form, headers=h) as r:
+                return {"datei": (await r.json())["file_id"], **mehr}
+
+        # --- Einrichten, ohne Freigabe, genau einmal
         assert (await hole(P + "eg.glb"))[0] == 404, "vor dem Einrichten"
-
-        # Einrichten über die Oberfläche, genau einmal
-        fluss = u + "/api/config/config_entries/flow"
-        async with s.post(fluss, json={"handler": "live_twin"}, headers=h) as r:
-            form = await r.json()
-        assert form["step_id"] == "user" and form["description_placeholders"] == {"ordner": str(cfg / "live_twin"), "anzahl": "1"}
-        async with s.post(f"{fluss}/{form['flow_id']}", json={}, headers=h) as r:
-            fertig = await r.json()
+        fluss, optionen = "/api/config/config_entries/flow", "/api/config/config_entries/options/flow"
+        form = await sende(fluss, {"handler": "live_twin"})
+        assert form["step_id"] == "user" and form["description_placeholders"] == {"ordner": str(eigen), "modelle": "eg"}
+        assert (await sende(f"{fluss}/{form['flow_id']}", {"freigabe": str(cfg / "www")}))["errors"] == {"freigabe": "nicht_da"}
+        fertig = await sende(f"{fluss}/{form['flow_id']}")
         assert fertig["type"] == "create_entry"
-        async with s.post(fluss, json={"handler": "live_twin"}, headers=h) as r:
-            assert (await r.json())["reason"] == "single_instance_allowed"
+        eintrag = fertig["result"]["entry_id"]
+        assert (await sende(fluss, {"handler": "live_twin"}))["reason"] == "single_instance_allowed"
 
-        # Mit Anmeldung kommt die Datei, ohne nicht
+        # --- Mit Anmeldung kommt die Datei, ohne nicht
         status, inhalt, kopf = await hole(P + "eg.glb")
         assert (status, inhalt) == (200, MODELL)
         assert kopf["Content-Length"] == str(len(MODELL)) and kopf["Cache-Control"] == "private, no-cache"
@@ -96,24 +118,78 @@ async def ablauf(u, cfg):
             async with s.request(methode, u + P + "eg.glb", headers=h) as r:
                 assert r.status == 405
 
-        # Nichts außerhalb des Ordners
+        # --- Nichts außerhalb des Ordners
         for n in ("secrets.yaml", "..%2Fsecrets.yaml", "%2e%2e%2fsecrets.yaml", "..%5Csecrets.yaml", "fehlt.glb", "eg.glb%00", "%2Fetc%2Fpasswd"):
             async with s.get(URL(u + P + n, encoded=True), headers=h) as r:
                 assert r.status in (400, 404) and b"geheim" not in await r.read(), n
 
-        # Unverändert nur 304, neue Datei sofort, auch gleich groß
+        # --- Selbst gepflegt: unverändert nur 304, neue Datei sofort, auch gleich groß
         etag = kopf["ETag"]
         assert (await hole(P + "eg.glb?v=2", **{"If-None-Match": etag}))[:2] == (304, b"")
         neu = cfg / "neu"
         neu.write_bytes(MODELL[::-1])
-        os.replace(neu, cfg / "live_twin" / "eg.glb")
+        os.replace(neu, eigen / "eg.glb")
         assert (await hole(P + "eg.glb", **{"If-None-Match": etag}))[:2] == (200, MODELL[::-1])
 
-        # Gelöscht heißt: antwortet nicht mehr, Modelle bleiben liegen
-        async with s.delete(f"{u}/api/config/config_entries/entry/{fertig['result']['entry_id']}", headers=h) as r:
+        # --- Hochladen über „Konfigurieren“
+        async def menue(wahl):
+            f = await sende(optionen, {"handler": eintrag})
+            assert f["type"] == "menu" and f["menu_options"] == ["hochladen", "freigabe"]
+            return (await sende(f"{optionen}/{f['flow_id']}", {"next_step_id": wahl}))["flow_id"]
+
+        f = await menue("hochladen")
+        for datei, fehler in (({"name": "eg_v2.glb", "inhalt": b"nein"}, "keine_glb"), ({"name": "eg.glb", "inhalt": glb()[:-2]}, "keine_glb"), ({"name": "bild.png", "inhalt": glb()}, "keine_glb"), ({"name": "eg.glb", "inhalt": glb(), "als": "../raus"}, "name_ungueltig")):
+            eingabe = await lade_hoch(datei["name"], datei["inhalt"], **({"name": datei["als"]} if "als" in datei else {}))
+            assert (await sende(f"{optionen}/{f}", eingabe))["errors"] == {"base": fehler}
+        r = await sende(f"{optionen}/{f}", await lade_hoch("eg_v2.glb", glb("hoch"), name="eg"))
+        assert r["step_id"] == "hochgeladen" and r["description_placeholders"] == {"name": "eg", "adresse": "/api/live_twin/eg.glb.gz"}
+        await sende(f"{optionen}/{f}", {"next_step_id": "hochladen"})
+        await sende(f"{optionen}/{f}", await lade_hoch("og.glb.gz", gzip.compress(glb("og"))))
+        assert (await sende(f"{optionen}/{f}", {"next_step_id": "fertig"}))["type"] == "create_entry"
+        assert gzip.decompress((await hole(P + "eg.glb.gz"))[1]) == (await hole(P + "eg.glb"))[1] == glb("hoch")
+        assert (await hole(P + "og.glb"))[1] == glb("og")
+        assert sorted(p.name for p in eigen.iterdir()) == ["eg.glb", "eg.glb.gz", "og.glb.gz"], "keine Reste"
+
+        # --- Netzwerkfreigabe: neues Modell erscheint als Update
+        frei.mkdir()
+        (frei / "eg.glb").write_bytes(glb("frei"))
+        (frei / "og.glb").write_bytes(glb("og"))
+        (frei / "ug.glb").write_bytes(glb()[:-2])
+        f = await menue("freigabe")
+        assert (await sende(f"{optionen}/{f}", {"freigabe": str(eigen)}))["errors"] == {"freigabe": "eigener"}
+        assert (await sende(f"{optionen}/{f}", {"freigabe": str(frei)}))["type"] == "create_entry"
+        z = await entitaet(lambda z: z["state"] == "on")
+        a = z["attributes"]
+        assert (a["neu"], a["unlesbar"], a["release_summary"]) == (["eg"], ["ug"], "eg") and a["installed_version"] != a["latest_version"]
+        assert (await hole(P + "eg.glb"))[1] == glb("hoch"), "vor dem Installieren bleibt das alte"
+        wer = {"entity_id": "update.hausmodelle"}
+        await sende("/api/services/update/install", wer)
+        z = await entitaet(lambda z: z["state"] == "off")
+        assert z["attributes"]["installed_version"] == z["attributes"]["latest_version"]
+        assert (await hole(P + "eg.glb"))[1] == glb("frei")
+
+        # --- Freigabe fällt aus: Haus bleibt da, auch nach dem Neuladen. Danach geht es weiter
+        frei.rename(cfg / "weg")
+        await sende(f"/api/config/config_entries/entry/{eintrag}/reload")
+        assert (await hole(P + "eg.glb"))[1] == glb("frei")
+        await entitaet(lambda z: z["state"] == "unavailable")
+        (cfg / "weg").rename(frei)
+        (frei / "ug.glb").write_bytes(glb("ug"))
+        await sende(f"/api/config/config_entries/entry/{eintrag}/reload")
+        assert (await entitaet(lambda z: z["state"] == "on"))["attributes"]["neu"] == ["ug"]
+
+        # --- Freigabe wieder abschalten: Entität verschwindet, Modelle bleiben
+        f = await menue("freigabe")
+        assert (await sende(f"{optionen}/{f}", {}))["type"] == "create_entry"
+        async with s.get(u + "/api/states/update.hausmodelle", headers=h) as r:
+            assert r.status == 404
+        assert (await hole(P + "og.glb"))[0] == 200
+
+        # --- Gelöscht heißt: antwortet nicht mehr, Modelle bleiben liegen
+        async with s.delete(f"{u}/api/config/config_entries/entry/{eintrag}", headers=h) as r:
             assert r.status == 200
-        assert (await hole(P + "eg.glb"))[0] == 404 and (cfg / "live_twin" / "eg.glb").exists()
+        assert (await hole(P + "eg.glb"))[0] == 404 and (eigen / "eg.glb.gz").exists()
 
     log = (cfg / "log.txt").read_text()
     assert "custom_components/live_twin/" not in log, "Fehler aus unserem Code:\n" + log
-    assert "Detected blocking call" not in log
+    assert "Detected blocking call" not in log and "Detected that custom integration" not in log, log

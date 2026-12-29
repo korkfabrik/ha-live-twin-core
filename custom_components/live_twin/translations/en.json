@@ -3,8 +3,82 @@
     "step": {
       "user": {
         "title": "HA Live Twin Core",
-        "description": "Serves house models to signed-in users only.\n\nModel folder: `{ordner}`\n\nModels found: {anzahl}"
+        "description": "Serves house models to signed-in users only.\n\nOwn folder: `{ordner}`\n\nModels in it: {modelle}\n\nPut models there yourself, upload them later via “Configure”, or have them fetched from a network share.",
+        "data": {
+          "freigabe": "Folder with new models (optional)"
+        },
+        "data_description": {
+          "freigabe": "For example a folder on a network share. A new model there shows up as an update. Leave empty to manage models yourself."
+        }
       }
+    },
+    "error": {
+      "nicht_absolut": "Enter the full path, starting with /.",
+      "nicht_da": "This folder does not exist or Home Assistant cannot read it.",
+      "oeffentlich": "Folders below /config/www can be read without signing in. Choose another one.",
+      "eigener": "This is the integration's own folder. Choose another one."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "HA Live Twin",
+        "description": "Models: {modelle}",
+        "menu_options": {
+          "hochladen": "Upload a model",
+          "freigabe": "Set up network share"
+        }
+      },
+      "freigabe": {
+        "title": "Network share",
+        "data": {
+          "freigabe": "Folder with new models (optional)"
+        },
+        "data_description": {
+          "freigabe": "For example a folder on a network share. A new model there shows up as an update. Leave empty to manage models yourself."
+        }
+      },
+      "hochladen": {
+        "title": "Upload a model",
+        "description": "The file is checked, compressed and replaces the current model right away.",
+        "data": {
+          "datei": "File (.glb or .glb.gz)",
+          "name": "Save as which model?"
+        },
+        "data_description": {
+          "name": "Leave empty to use the file name, or pick the model to replace."
+        }
+      },
+      "hochgeladen": {
+        "title": "Model saved",
+        "description": "“{name}” is ready. In the card it is:\n\n`{adresse}`\n\nReload the dashboard to see it.",
+        "menu_options": {
+          "hochladen": "Upload another model",
+          "fertig": "Done"
+        }
+      }
+    },
+    "error": {
+      "nicht_absolut": "Enter the full path, starting with /.",
+      "nicht_da": "This folder does not exist or Home Assistant cannot read it.",
+      "oeffentlich": "Folders below /config/www can be read without signing in. Choose another one.",
+      "eigener": "This is the integration's own folder. Choose another one.",
+      "keine_glb": "This is not a complete GLB model. Use .glb or .glb.gz.",
+      "name_ungueltig": "This name does not work. Avoid slashes, colons and a leading dot.",
+      "nicht_gespeichert": "The file could not be saved. Select it again."
+    }
+  },
+  "device": {
+    "modelle": {
+      "name": "House models"
+    }
+  },
+  "exceptions": {
+    "freigabe_weg": {
+      "message": "The folder with new models cannot be reached right now."
+    },
+    "uebernehmen": {
+      "message": "Models not installed: {fehler}"
     }
   }
 }

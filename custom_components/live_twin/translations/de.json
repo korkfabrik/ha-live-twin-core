@@ -3,8 +3,82 @@
     "step": {
       "user": {
         "title": "HA Live Twin Core",
-        "description": "Liefert Hausmodelle nur an angemeldete Nutzer aus.\n\nOrdner für die Modelle: `{ordner}`\n\nDarin gefunden: {anzahl}"
+        "description": "Liefert Hausmodelle nur an angemeldete Nutzer aus.\n\nEigener Ordner: `{ordner}`\n\nModelle darin: {modelle}\n\nModelle kannst du dort selbst ablegen, danach über „Konfigurieren“ hochladen oder von einer Netzwerkfreigabe holen lassen.",
+        "data": {
+          "freigabe": "Ordner mit neuen Modellen (optional)"
+        },
+        "data_description": {
+          "freigabe": "Zum Beispiel ein Ordner auf einer Netzwerkfreigabe. Liegt dort ein neues Modell, erscheint es als Update. Leer lassen, wenn du die Modelle selbst pflegst."
+        }
       }
+    },
+    "error": {
+      "nicht_absolut": "Bitte den ganzen Pfad angeben, er beginnt mit /.",
+      "nicht_da": "Diesen Ordner gibt es nicht oder Home Assistant darf ihn nicht lesen.",
+      "oeffentlich": "Ordner unter /config/www sind ohne Anmeldung abrufbar. Bitte einen anderen wählen.",
+      "eigener": "Das ist der eigene Ordner der Integration. Bitte einen anderen wählen."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "HA Live Twin",
+        "description": "Modelle: {modelle}",
+        "menu_options": {
+          "hochladen": "Modell hochladen",
+          "freigabe": "Netzwerkfreigabe einstellen"
+        }
+      },
+      "freigabe": {
+        "title": "Netzwerkfreigabe",
+        "data": {
+          "freigabe": "Ordner mit neuen Modellen (optional)"
+        },
+        "data_description": {
+          "freigabe": "Zum Beispiel ein Ordner auf einer Netzwerkfreigabe. Liegt dort ein neues Modell, erscheint es als Update. Leer lassen, wenn du die Modelle selbst pflegst."
+        }
+      },
+      "hochladen": {
+        "title": "Modell hochladen",
+        "description": "Die Datei wird geprüft, gepackt und ersetzt das bisherige Modell sofort.",
+        "data": {
+          "datei": "Datei (.glb oder .glb.gz)",
+          "name": "Als welches Modell speichern?"
+        },
+        "data_description": {
+          "name": "Leer lassen, dann gilt der Dateiname. Oder das Modell wählen, das ersetzt werden soll."
+        }
+      },
+      "hochgeladen": {
+        "title": "Modell gespeichert",
+        "description": "„{name}“ ist da. In der Karte heißt es:\n\n`{adresse}`\n\nZum Anzeigen das Dashboard neu laden.",
+        "menu_options": {
+          "hochladen": "Noch ein Modell hochladen",
+          "fertig": "Fertig"
+        }
+      }
+    },
+    "error": {
+      "nicht_absolut": "Bitte den ganzen Pfad angeben, er beginnt mit /.",
+      "nicht_da": "Diesen Ordner gibt es nicht oder Home Assistant darf ihn nicht lesen.",
+      "oeffentlich": "Ordner unter /config/www sind ohne Anmeldung abrufbar. Bitte einen anderen wählen.",
+      "eigener": "Das ist der eigene Ordner der Integration. Bitte einen anderen wählen.",
+      "keine_glb": "Das ist kein vollständiges GLB-Modell. Erlaubt sind .glb und .glb.gz.",
+      "name_ungueltig": "Dieser Name geht nicht. Bitte ohne Schrägstrich, Doppelpunkt und Punkt am Anfang.",
+      "nicht_gespeichert": "Die Datei ließ sich nicht speichern. Bitte noch einmal auswählen."
+    }
+  },
+  "device": {
+    "modelle": {
+      "name": "Hausmodelle"
+    }
+  },
+  "exceptions": {
+    "freigabe_weg": {
+      "message": "Der Ordner mit neuen Modellen ist gerade nicht erreichbar."
+    },
+    "uebernehmen": {
+      "message": "Modelle nicht übernommen: {fehler}"
     }
   }
 }
