@@ -18,3 +18,18 @@ jobs:
       # Home Assistant startet nur in einer eigenen Python-Umgebung
       - run: python -m venv .venv && .venv/bin/pip install -r tests/requirements.txt
       - run: .venv/bin/pytest -q
+  # Neue Nummer in manifest.json auf main: Release anlegen, aber nur wenn alle Prüfungen grün sind
+  release:
+    needs: [hassfest, tests]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="v$(jq -er .version custom_components/live_twin/manifest.json)"
+          if gh release view "$v" >/dev/null 2>&1; then echo "$v gibt es schon"; exit 0; fi
+          gh release create "$v" --target "$GITHUB_SHA" --title "$v" --notes-file NEU.md

@@ -72,6 +72,8 @@ Ein neues Modell erscheint beim nächsten Laden der Karte. Der Browser fragt jed
 
 In einer eigenen Python-Umgebung (venv) `pip install -r tests/requirements.txt`, dann `pytest`. Die Tests starten ein eigenes Home Assistant mit erfundenen Modellen. Echte Hausmodelle, Adressen und Entity-IDs gehören nicht in dieses Repo.
 
+Neue Version: Nummer in `manifest.json` erhöhen, Neuerungen in `NEU.md` schreiben, auf `main` pushen. Sind die Prüfungen grün, legt GitHub das Release an.
+
 ## Rechte
 
 Alle Rechte vorbehalten.
