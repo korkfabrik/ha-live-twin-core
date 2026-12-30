@@ -1,3 +1,5 @@
+<img src="custom_components/live_twin/brand/icon.png" width="96" height="96" alt="">
+
 # HA Live Twin Core
 
 Integration für Home Assistant. Sie liefert deine 3D-Hausmodelle an die Karte [HA Live Twin](https://github.com/korkfabrik/ha-live-twin) aus, aber nur an angemeldete Nutzer. Unter `/config/www` (`/local/`) könnte sie jeder herunterladen, der die Adresse kennt.
