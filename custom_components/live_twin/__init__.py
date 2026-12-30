@@ -1,4 +1,4 @@
-"""Liefert Hausmodelle aus /config/live_twin an angemeldete Nutzer aus."""
+"""Liefert Hausmodelle und die YAML der Karte aus /config/live_twin an angemeldete Nutzer aus."""
 
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant

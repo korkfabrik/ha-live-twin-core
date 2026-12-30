@@ -16,7 +16,8 @@ import struct
 import tempfile
 import zlib
 
-from .const import ENDUNGEN, GROESSTE
+from .const import ENDUNGEN, GROESSTE, KARTE
+from .karte import Kaputt, karte_in, lies_karte
 
 
 class Unlesbar(Exception):
@@ -117,16 +118,22 @@ def lege_ab(ordner: Path, name: str, daten: bytes) -> None:
     """Als `<name>.glb.gz` ablegen. Erst vollständig schreiben, dann in einem Schritt tauschen."""
     if modellname(f"{name}.glb") != name:
         raise ValueError(name)
+    puffer = BytesIO()
+    with gzip.GzipFile(filename="", fileobj=puffer, mode="wb", compresslevel=6, mtime=0) as g:
+        g.write(daten)
+    _tausche(ordner, f"{name}.glb.gz", puffer.getvalue())
+
+
+def _tausche(ordner: Path, datei: str, inhalt: bytes) -> None:
     ordner.mkdir(exist_ok=True)
     kennung, vorlaeufig = tempfile.mkstemp(prefix=".neu-", dir=ordner)
     try:
         with os.fdopen(kennung, "wb") as roh:
-            with gzip.GzipFile(filename="", fileobj=roh, mode="wb", compresslevel=6, mtime=0) as g:
-                g.write(daten)
+            roh.write(inhalt)
             roh.flush()
             os.fsync(roh.fileno())
         os.chmod(vorlaeufig, 0o644)
-        os.replace(vorlaeufig, ordner / f"{name}.glb.gz")
+        os.replace(vorlaeufig, ordner / datei)
     except BaseException:
         Path(vorlaeufig).unlink(missing_ok=True)
         raise
@@ -137,9 +144,19 @@ class Stand:
     """Ergebnis eines Vergleichs zwischen Freigabe und eigenem Ordner."""
 
     neu: dict[str, Path] = field(default_factory=dict)
-    unlesbar: list[str] = field(default_factory=list)
+    unlesbar: dict[str, str] = field(default_factory=dict)  # Name und Grund
     installiert: tuple[str, float] | None = None  # Kennung und Zeit der jüngsten Datei
     bereit: tuple[str, float] | None = None
+
+
+def _mit_karte(ordner: Path, modelle: dict[str, Path]) -> dict[str, Path]:
+    """Die YAML gehört zum selben Stand wie die Modelle, sie heißt mit Endung."""
+    karte = karte_in(ordner)
+    return {**modelle, KARTE: karte} if karte else modelle
+
+
+def _inhalt(pfad: Path) -> bytes:
+    return lies_karte(pfad) if pfad.name == KARTE else lies(pfad)
 
 
 class Vergleich:
@@ -147,28 +164,29 @@ class Vergleich:
 
     def __init__(self) -> None:
         """Leerer Merker."""
-        self._merker: dict[Path, tuple[tuple[int, int], str | None]] = {}
+        self._merker: dict[Path, tuple[tuple[int, int], str | None, str]] = {}
 
-    def _summe(self, pfad: Path) -> str | None:
+    def _summe(self, pfad: Path) -> tuple[str | None, str]:
+        """Prüfsumme, oder None und der Grund."""
         info = pfad.stat()
         stempel = (info.st_mtime_ns, info.st_size)
         if self._merker.get(pfad, (None,))[0] != stempel:
             try:
-                summe = hashlib.sha256(lies(pfad)).hexdigest()
-            except Unlesbar:
-                summe = None
-            self._merker[pfad] = (stempel, summe)
-        return self._merker[pfad][1]
+                summe, grund = hashlib.sha256(_inhalt(pfad)).hexdigest(), ""
+            except (Unlesbar, Kaputt) as e:
+                summe, grund = None, str(e)
+            self._merker[pfad] = (stempel, summe, grund)
+        return self._merker[pfad][1:]
 
     def pruefe(self, freigabe: Path, ordner: Path) -> Stand:
         """Neu ist, was auf der Freigabe lesbar ist und hier fehlt oder anders aussieht."""
         stand = Stand()
-        hier = {n: (self._summe(p) or "", p) for n, p in vorhandene(ordner).items()}
+        hier = {n: (self._summe(p)[0] or "", p) for n, p in _mit_karte(ordner, vorhandene(ordner)).items()}
         danach = dict(hier)
-        for name, pfad in finde(freigabe).items():
-            summe = self._summe(pfad)
+        for name, pfad in _mit_karte(freigabe, finde(freigabe)).items():
+            summe, grund = self._summe(pfad)
             if summe is None:
-                stand.unlesbar.append(name)
+                stand.unlesbar[name] = grund
             elif name not in hier or hier[name][0] != summe:
                 stand.neu[name] = pfad
                 danach[name] = (summe, pfad)
@@ -187,10 +205,13 @@ def _kennung(modelle: Iterable[tuple[str, tuple[str, Path]]]) -> tuple[str, floa
 
 
 def uebernimm(modelle: dict[str, Path], ordner: Path) -> None:
-    """Modelle von der Freigabe holen. Erst alle prüfen, dann ablegen, damit nichts halb Neues entsteht."""
-    inhalte = {name: lies(pfad) for name, pfad in modelle.items()}
+    """Modelle und YAML von der Freigabe holen. Erst alle prüfen, dann ablegen, damit nichts halb Neues entsteht."""
+    inhalte = {name: _inhalt(pfad) for name, pfad in modelle.items()}
+    karte = inhalte.pop(KARTE, None)
     for name, daten in inhalte.items():
         lege_ab(ordner, name, daten)
+    if karte is not None:  # zuletzt, sie verweist auf die Modelle
+        _tausche(ordner, KARTE, karte)
 
 
 def ordner_vorschlaege(wurzeln: Iterable[Path], hoechstens: int = 60) -> list[str]:

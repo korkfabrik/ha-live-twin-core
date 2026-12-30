@@ -2,6 +2,7 @@
 
 import asyncio
 import gzip
+import json
 import os
 from pathlib import Path
 import shutil
@@ -14,7 +15,7 @@ import aiohttp
 import pytest
 from yarl import URL
 
-from hilfe import glb
+from hilfe import KARTE, glb
 
 WURZEL = Path(__file__).parents[1]
 MODELL = glb("eins", 1_000_000)
@@ -167,6 +168,30 @@ async def ablauf(u, cfg):
         z = await entitaet(lambda z: z["state"] == "off")
         assert z["attributes"]["installed_version"] == z["attributes"]["latest_version"]
         assert (await hole(P + "eg.glb"))[1] == glb("frei")
+
+        # --- YAML der Karte: kaputt wird nicht angeboten, richtig kommt sie als Update und nur mit Anmeldung heraus
+        async def vergleiche():
+            await sende(f"/api/config/config_entries/entry/{eintrag}/reload")
+
+        assert (await hole(P + "karte.yaml"))[0] == 404
+        (frei / "karte.yaml").write_bytes(b"etagen: [1]\nx: !include ../secrets.yaml\n")
+        await vergleiche()
+        z = await entitaet(lambda z: "karte.yaml" in z["attributes"].get("unlesbar", []))
+        assert z["state"] == "off" and "Zeile 2" in z["attributes"]["grund"]["karte.yaml"]
+        (frei / "karte.yaml").write_bytes(KARTE)
+        await vergleiche()
+        assert (await entitaet(lambda z: z["state"] == "on"))["attributes"]["neu"] == ["karte.yaml"]
+        await sende("/api/services/update/install", wer)
+        await entitaet(lambda z: z["state"] == "off")
+        status, inhalt, kopf = await hole(P + "karte.yaml")
+        assert status == 200 and kopf["Content-Type"].startswith("application/json") and json.loads(inhalt)["etagen"][0]["id"] == "eg"
+        assert (await hole(P + "karte.yaml", **{"If-None-Match": kopf["ETag"]}))[:2] == (304, b"")
+        async with s.get(u + P + "karte.yaml") as r:
+            assert r.status == 401
+        (eigen / "karte.yaml").write_bytes(b"etagen: [1]\nx: !secret geheim\n")
+        status, inhalt, _ = await hole(P + "karte.yaml")
+        assert status == 422 and "Zeile 2" in json.loads(inhalt)["message"]
+        (frei / "karte.yaml").unlink()
 
         # --- Freigabe fällt aus: Haus bleibt da, auch nach dem Neuladen. Danach geht es weiter
         frei.rename(cfg / "weg")

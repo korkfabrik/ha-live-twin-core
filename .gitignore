@@ -1,6 +1,7 @@
 # Hausmodelle gehören nie in dieses Repo
 *.glb
 *.glb.gz
+karte*.yaml
 /live_twin/
 eingang/
 __pycache__/

@@ -8,7 +8,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .const import DOMAIN, FREIGABE, ORDNER, TAKT
+from .const import DOMAIN, FREIGABE, KARTE, ORDNER, TAKT
+from .karte import Kaputt
 from .modelle import Stand, Unlesbar, Vergleich, uebernimm
 
 _LOGGER = logging.getLogger(__name__)
@@ -32,12 +33,19 @@ class Koordinator(DataUpdateCoordinator[Stand]):
         self._freigabe = Path(entry.options[FREIGABE])
         self._ordner = modellordner(hass)
         self._vergleich = Vergleich()
+        self._gemeldet: str | None = None
 
     async def _async_update_data(self) -> Stand:
         try:
-            return await self.hass.async_add_executor_job(self._vergleich.pruefe, self._freigabe, self._ordner)
+            stand = await self.hass.async_add_executor_job(self._vergleich.pruefe, self._freigabe, self._ordner)
         except OSError as e:
             raise UpdateFailed(f"Ordner {self._freigabe} nicht lesbar: {e.strerror}") from e
+        # Eine kaputte YAML wird nicht angeboten. Damit das auffällt, steht der Grund einmal im Protokoll
+        grund = stand.unlesbar.get(KARTE)
+        if grund and grund != self._gemeldet:
+            _LOGGER.warning("%s auf der Freigabe wird nicht übernommen: %s", KARTE, grund)
+        self._gemeldet = grund
+        return stand
 
     async def uebernimm(self) -> None:
         """Alles Neue in den eigenen Ordner holen."""
@@ -46,7 +54,7 @@ class Koordinator(DataUpdateCoordinator[Stand]):
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="freigabe_weg")
         try:
             await self.hass.async_add_executor_job(uebernimm, self.data.neu, self._ordner)
-        except (OSError, Unlesbar) as e:
+        except (OSError, Unlesbar, Kaputt) as e:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="uebernehmen", translation_placeholders={"fehler": str(e)}) from e
         finally:
             await self.async_refresh()

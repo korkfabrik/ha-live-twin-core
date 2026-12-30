@@ -57,14 +57,14 @@ class ModellUpdate(CoordinatorEntity[Koordinator], UpdateEntity):
 
     @property
     def release_summary(self) -> str | None:
-        """Welche Modelle neu sind."""
+        """Was neu ist."""
         return ", ".join(self.coordinator.data.neu)[:255] or None if self.coordinator.data else None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Für Automationen und zur Fehlersuche."""
         d = self.coordinator.data
-        return {"neu": list(d.neu), "unlesbar": d.unlesbar} if d else {}
+        return {"neu": list(d.neu), "unlesbar": list(d.unlesbar), "grund": d.unlesbar} if d else {}
 
     def version_is_newer(self, latest_version: str, installed_version: str) -> bool:
         """Jeder andere Stand gilt als neu, auch ein älteres Modell."""

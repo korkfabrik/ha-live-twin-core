@@ -93,12 +93,12 @@ def test_vergleich(tmp_path):
     frei.mkdir()
     v = m.Vergleich()
     s = v.pruefe(frei, o)
-    assert (s.neu, s.unlesbar, s.installiert, s.bereit) == ({}, [], None, None)
+    assert (s.neu, s.unlesbar, s.installiert, s.bereit) == ({}, {}, None, None)
     (frei / "eg.glb").write_bytes(glb("1"))
     (frei / "og.glb.gz").write_bytes(gzip.compress(glb("1")))
     (frei / "halb.glb").write_bytes(glb()[:-3])
     s = v.pruefe(frei, o)
-    assert list(s.neu) == ["eg", "og"] and s.unlesbar == ["halb"] and s.installiert is None and s.bereit
+    assert list(s.neu) == ["eg", "og"] and list(s.unlesbar) == ["halb"] and s.installiert is None and s.bereit
     m.uebernimm(s.neu, o)
     s2 = v.pruefe(frei, o)
     assert not s2.neu and s2.installiert[0] == s.bereit[0]
