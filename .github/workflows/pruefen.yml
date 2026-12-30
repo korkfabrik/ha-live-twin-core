@@ -32,4 +32,7 @@ jobs:
         run: |
           v="v$(jq -er .version custom_components/live_twin/manifest.json)"
           if gh release view "$v" >/dev/null 2>&1; then echo "$v gibt es schon"; exit 0; fi
+          # Der Marketplace zeigt diesen Text beim Update, er muss zu jeder Nummer neu sein
+          alt="$(gh release view --json body --jq .body 2>/dev/null || true)"
+          if ! grep -q '[^[:space:]]' NEU.md || [ "$(tr -d '\r' < NEU.md)" = "$(printf %s "$alt" | tr -d '\r')" ]; then echo "::error::NEU.md ist leer oder noch der Text der letzten Version"; exit 1; fi
           gh release create "$v" --target "$GITHUB_SHA" --title "$v" --notes-file NEU.md
