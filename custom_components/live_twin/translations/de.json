@@ -23,7 +23,7 @@
     "step": {
       "init": {
         "title": "HA Live Twin",
-        "description": "Modelle: {modelle}",
+        "description": "Modelle: {modelle}\n\nYAML der Karte, einzutragen bei `datei`: {karten}",
         "menu_options": {
           "hochladen": "Modell hochladen",
           "freigabe": "Netzwerkfreigabe einstellen"

@@ -51,14 +51,18 @@ Soll es ohne Nachfrage gehen, reicht eine Automation: Auslöser `update.hausmode
 
 ## Die YAML gleich mitliefern
 
-Liegt neben den Modellen eine `karte.yaml`, holt die Integration sie auf Weg 3 mit. Modelle und YAML erscheinen dann als ein Update. Die Datei darf auch von Hand in `/config/live_twin/` liegen. Im Dashboard steht nur noch (Karte ab 0.16.0):
+Liegt neben den Modellen eine YAML der Karte, holt die Integration sie auf Weg 3 mit. Der Dateiname ist frei, nur die Endung muss `.yaml` sein. Modelle und YAML erscheinen dann als ein Update. Die Datei darf auch von Hand in `/config/live_twin/` liegen. Im Dashboard steht nur noch (Karte ab 0.16.0):
 
 ```yaml
 type: custom:ha-live-twin
-datei: /api/live_twin/karte.yaml
+datei: /api/live_twin/karte.yaml      # hier dein Dateiname
 ```
 
-Übernommen wird sie nur, wenn sie sich lesen lässt und `etagen` (oder den früheren Block `karte`) enthält. Sonst bleibt die bisherige. Den Grund mit Zeilennummer findest du im Protokoll und im Attribut `grund`. Ob jedes Feld stimmt, prüft erst die Karte. `!secret` und `!include` gehen nicht, damit keine anderen Dateien herauskommen. Lesen kann die YAML jeder angemeldete Nutzer, Passwörter gehören nicht hinein.
+Die fertige Adresse zeigt dir das Zahnrad der Integration.
+
+Zur Karte gehört eine Datei, wenn sie `etagen` enthält, oder den früheren Block `karte` mit `floors`. Andere YAML-Dateien im Ordner, etwa Automationen, lässt die Integration liegen. Liegen dort mehrere Fassungen der Karte, bietet sie alle an, es gilt die bei `datei` eingetragene.
+
+Lässt sich die YAML nicht lesen, bleibt die bisherige. Den Grund mit Zeilennummer findest du im Protokoll und im Attribut `grund`. Ob jedes Feld stimmt, prüft erst die Karte. `!secret` und `!include` gehen nicht, damit keine anderen Dateien herauskommen. Lesen kann die YAML jeder angemeldete Nutzer, Passwörter gehören nicht hinein.
 
 ## Neues Modell ansehen
 
@@ -66,7 +70,7 @@ Ein neues Modell erscheint beim nächsten Laden der Karte. Der Browser fragt jed
 
 ## Was sie tut und was nicht
 
-- Sie liefert nur Modelle und `karte.yaml` direkt aus `/config/live_twin` aus, keine Unterordner und keine Verknüpfungen nach außen.
+- Sie liefert nur Modelle und die YAML der Karte direkt aus `/config/live_twin` aus, keine Unterordner und keine Verknüpfungen nach außen.
 - Sie schreibt nur dorthin, und nur wenn du hochlädst oder aktualisierst. Die Freigabe liest sie nur.
 - Hochladen und einstellen dürfen nur Administratoren. Ansehen kann die Modelle jeder angemeldete Nutzer.
 - Ein Ordner unter `/config/www` geht als Freigabe nicht, weil er offen abrufbar wäre.
@@ -79,7 +83,7 @@ Ein neues Modell erscheint beim nächsten Laden der Karte. Der Browser fragt jed
 | Karte: „Datei liegt nicht in /config/live_twin …“ | Name in der YAML und Modellname sind verschieden, oder die Integration ist nicht hinzugefügt |
 | „Das ist kein vollständiges GLB-Modell“ | Datei abgebrochen, falsches Format (etwa `.gltf` oder `.zip`) |
 | „Diesen Ordner gibt es nicht …“ | Netzwerkspeicher nicht verbunden oder Pfad vertippt |
-| Neue `karte.yaml` erscheint nicht als Update | Schreibfehler, Grund im Protokoll. Oder sie heißt anders als `karte.yaml` |
+| Neue YAML erscheint nicht als Update | Schreibfehler, Grund im Protokoll. Oder `etagen` fehlt, oder sie liegt in einem Unterordner |
 | „Hausmodelle“ ist nicht verfügbar | Die Freigabe antwortet nicht, die Karte läuft weiter |
 
 ## Entwickeln

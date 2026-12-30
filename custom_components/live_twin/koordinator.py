@@ -8,7 +8,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .const import DOMAIN, FREIGABE, KARTE, ORDNER, TAKT
+from .const import DOMAIN, FREIGABE, ORDNER, TAKT, YAML
 from .karte import Kaputt
 from .modelle import Stand, Unlesbar, Vergleich, uebernimm
 
@@ -33,7 +33,7 @@ class Koordinator(DataUpdateCoordinator[Stand]):
         self._freigabe = Path(entry.options[FREIGABE])
         self._ordner = modellordner(hass)
         self._vergleich = Vergleich()
-        self._gemeldet: str | None = None
+        self._gemeldet: dict[str, str] = {}
 
     async def _async_update_data(self) -> Stand:
         try:
@@ -41,10 +41,11 @@ class Koordinator(DataUpdateCoordinator[Stand]):
         except OSError as e:
             raise UpdateFailed(f"Ordner {self._freigabe} nicht lesbar: {e.strerror}") from e
         # Eine kaputte YAML wird nicht angeboten. Damit das auffällt, steht der Grund einmal im Protokoll
-        grund = stand.unlesbar.get(KARTE)
-        if grund and grund != self._gemeldet:
-            _LOGGER.warning("%s auf der Freigabe wird nicht übernommen: %s", KARTE, grund)
-        self._gemeldet = grund
+        kaputt = {name: grund for name, grund in stand.unlesbar.items() if name.endswith(YAML)}
+        for name, grund in kaputt.items():
+            if self._gemeldet.get(name) != grund:
+                _LOGGER.warning("%s auf der Freigabe wird nicht übernommen: %s", name, grund)
+        self._gemeldet = kaputt
         return stand
 
     async def uebernimm(self) -> None:

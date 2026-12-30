@@ -11,6 +11,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.selector import FileSelector, FileSelectorConfig, SelectSelector, SelectSelectorConfig, SelectSelectorMode
 
 from .const import DOMAIN, FREIGABE
+from .karte import kartennamen
 from .koordinator import modellordner
 from .modelle import Unlesbar, lege_ab, lies, modellname, ordner_vorschlaege, ordnerfehler, vorhandene
 
@@ -72,8 +73,11 @@ class LiveTwinOptionsFlow(OptionsFlowWithReload):
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Auswahl."""
-        modelle = await self.hass.async_add_executor_job(vorhandene, modellordner(self.hass))
-        return self.async_show_menu(step_id="init", menu_options=["hochladen", "freigabe"], description_placeholders={"modelle": ", ".join(modelle) or "-"})
+        ordner = modellordner(self.hass)
+        modelle = await self.hass.async_add_executor_job(vorhandene, ordner)
+        karten = await self.hass.async_add_executor_job(kartennamen, ordner)
+        platz = {"modelle": ", ".join(modelle) or "-", "karten": ", ".join(f"`/api/live_twin/{k}`" for k in karten) or "-"}
+        return self.async_show_menu(step_id="init", menu_options=["hochladen", "freigabe"], description_placeholders=platz)
 
     async def async_step_freigabe(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ordner der Freigabe ändern oder leeren."""

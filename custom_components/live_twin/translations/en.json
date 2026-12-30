@@ -23,7 +23,7 @@
     "step": {
       "init": {
         "title": "HA Live Twin",
-        "description": "Models: {modelle}",
+        "description": "Models: {modelle}\n\nCard YAML, to be entered as `datei`: {karten}",
         "menu_options": {
           "hochladen": "Upload a model",
           "freigabe": "Set up network share"

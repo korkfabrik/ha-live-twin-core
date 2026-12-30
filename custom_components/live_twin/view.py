@@ -7,8 +7,8 @@ from aiohttp import hdrs, web
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.http import HomeAssistantView
 
-from .const import DOMAIN, KARTE
-from .karte import Kaputt, oeffne_karte
+from .const import DOMAIN
+from .karte import Kaputt, ist_yaml, oeffne_karte
 from .koordinator import modellordner
 from .modelle import oeffne
 
@@ -29,8 +29,8 @@ class ModellView(HomeAssistantView):
         """Modell senden, oder 304, wenn der Browser es schon hat."""
         if not self._hass.config_entries.async_loaded_entries(DOMAIN):
             raise web.HTTPNotFound
-        if name == KARTE:
-            return await self._karte(request)
+        if ist_yaml(name):
+            return await self._karte(request, name)
         fund = await self._hass.async_add_executor_job(oeffne, self._ordner, name)
         if fund is None:
             raise web.HTTPNotFound
@@ -44,11 +44,11 @@ class ModellView(HomeAssistantView):
         kopf["X-Content-Type-Options"] = "nosniff"
         return web.Response(body=inhalt, content_type="application/gzip" if gepackt else "model/gltf-binary", headers=kopf)
 
-    async def _karte(self, request: web.Request) -> web.Response:
+    async def _karte(self, request: web.Request, name: str) -> web.Response:
         """Die YAML als JSON, dann braucht der Browser keinen YAML-Leser."""
         kopf = {hdrs.CACHE_CONTROL: "private, no-cache", "X-Content-Type-Options": "nosniff"}
         try:
-            fund = await self._hass.async_add_executor_job(oeffne_karte, self._ordner)
+            fund = await self._hass.async_add_executor_job(oeffne_karte, self._ordner, name)
         except Kaputt as e:
             return web.json_response({"message": str(e)}, status=HTTPStatus.UNPROCESSABLE_ENTITY, headers=kopf)
         if fund is None:

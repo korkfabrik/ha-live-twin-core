@@ -173,25 +173,28 @@ async def ablauf(u, cfg):
         async def vergleiche():
             await sende(f"/api/config/config_entries/entry/{eintrag}/reload")
 
-        assert (await hole(P + "karte.yaml"))[0] == 404
-        (frei / "karte.yaml").write_bytes(b"etagen: [1]\nx: !include ../secrets.yaml\n")
+        assert (await hole(P + "haus_v49.yaml"))[0] == 404
+        (frei / "haus_v49.yaml").write_bytes(b"etagen: [1]\nx: !include ../secrets.yaml\n")
         await vergleiche()
-        z = await entitaet(lambda z: "karte.yaml" in z["attributes"].get("unlesbar", []))
-        assert z["state"] == "off" and "Zeile 2" in z["attributes"]["grund"]["karte.yaml"]
-        (frei / "karte.yaml").write_bytes(KARTE)
+        z = await entitaet(lambda z: "haus_v49.yaml" in z["attributes"].get("unlesbar", []))
+        assert z["state"] == "off" and "Zeile 2" in z["attributes"]["grund"]["haus_v49.yaml"]
+        (frei / "haus_v49.yaml").write_bytes(KARTE)
         await vergleiche()
-        assert (await entitaet(lambda z: z["state"] == "on"))["attributes"]["neu"] == ["karte.yaml"]
+        assert (await entitaet(lambda z: z["state"] == "on"))["attributes"]["neu"] == ["haus_v49.yaml"]
         await sende("/api/services/update/install", wer)
         await entitaet(lambda z: z["state"] == "off")
-        status, inhalt, kopf = await hole(P + "karte.yaml")
+        status, inhalt, kopf = await hole(P + "haus_v49.yaml")
         assert status == 200 and kopf["Content-Type"].startswith("application/json") and json.loads(inhalt)["etagen"][0]["id"] == "eg"
-        assert (await hole(P + "karte.yaml", **{"If-None-Match": kopf["ETag"]}))[:2] == (304, b"")
-        async with s.get(u + P + "karte.yaml") as r:
+        assert (await hole(P + "haus_v49.yaml", **{"If-None-Match": kopf["ETag"]}))[:2] == (304, b"")
+        async with s.get(u + P + "haus_v49.yaml") as r:
             assert r.status == 401
-        (eigen / "karte.yaml").write_bytes(b"etagen: [1]\nx: !secret geheim\n")
-        status, inhalt, _ = await hole(P + "karte.yaml")
+        (eigen / "haus_v49.yaml").write_bytes(b"etagen: [1]\nx: !secret geheim\n")
+        status, inhalt, _ = await hole(P + "haus_v49.yaml")
         assert status == 422 and "Zeile 2" in json.loads(inhalt)["message"]
-        (frei / "karte.yaml").unlink()
+        (frei / "haus_v49.yaml").unlink()
+        (eigen / "haus_v49.yaml").write_bytes(KARTE)
+        f = await sende(optionen, {"handler": eintrag})
+        assert f["description_placeholders"] == {"modelle": "eg, og", "karten": "`/api/live_twin/haus_v49.yaml`"}
 
         # --- Freigabe fällt aus: Haus bleibt da, auch nach dem Neuladen. Danach geht es weiter
         frei.rename(cfg / "weg")

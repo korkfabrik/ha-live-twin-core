@@ -16,8 +16,8 @@ import struct
 import tempfile
 import zlib
 
-from .const import ENDUNGEN, GROESSTE, KARTE
-from .karte import Kaputt, karte_in, lies_karte
+from .const import ENDUNGEN, GROESSTE, YAML
+from .karte import Fremd, Kaputt, karten_in, lies_karte
 
 
 class Unlesbar(Exception):
@@ -149,14 +149,8 @@ class Stand:
     bereit: tuple[str, float] | None = None
 
 
-def _mit_karte(ordner: Path, modelle: dict[str, Path]) -> dict[str, Path]:
-    """Die YAML gehört zum selben Stand wie die Modelle, sie heißt mit Endung."""
-    karte = karte_in(ordner)
-    return {**modelle, KARTE: karte} if karte else modelle
-
-
 def _inhalt(pfad: Path) -> bytes:
-    return lies_karte(pfad) if pfad.name == KARTE else lies(pfad)
+    return lies_karte(pfad) if pfad.name.endswith(YAML) else lies(pfad)
 
 
 class Vergleich:
@@ -164,15 +158,17 @@ class Vergleich:
 
     def __init__(self) -> None:
         """Leerer Merker."""
-        self._merker: dict[Path, tuple[tuple[int, int], str | None, str]] = {}
+        self._merker: dict[Path, tuple[tuple[int, int], str | None, str | None]] = {}
 
-    def _summe(self, pfad: Path) -> tuple[str | None, str]:
-        """Prüfsumme, oder None und der Grund."""
+    def _summe(self, pfad: Path) -> tuple[str | None, str | None]:
+        """Prüfsumme, oder None und der Grund. Beides None: Die Datei geht uns nichts an."""
         info = pfad.stat()
         stempel = (info.st_mtime_ns, info.st_size)
         if self._merker.get(pfad, (None,))[0] != stempel:
             try:
                 summe, grund = hashlib.sha256(_inhalt(pfad)).hexdigest(), ""
+            except Fremd:
+                summe, grund = None, None
             except (Unlesbar, Kaputt) as e:
                 summe, grund = None, str(e)
             self._merker[pfad] = (stempel, summe, grund)
@@ -181,10 +177,16 @@ class Vergleich:
     def pruefe(self, freigabe: Path, ordner: Path) -> Stand:
         """Neu ist, was auf der Freigabe lesbar ist und hier fehlt oder anders aussieht."""
         stand = Stand()
-        hier = {n: (self._summe(p)[0] or "", p) for n, p in _mit_karte(ordner, vorhandene(ordner)).items()}
-        danach = dict(hier)
-        for name, pfad in _mit_karte(freigabe, finde(freigabe)).items():
+        hier: dict[str, tuple[str, Path]] = {}
+        for name, pfad in {**vorhandene(ordner), **karten_in(ordner)}.items():
             summe, grund = self._summe(pfad)
+            if grund is not None:
+                hier[name] = (summe or "", pfad)
+        danach = dict(hier)
+        for name, pfad in {**finde(freigabe), **karten_in(freigabe)}.items():
+            summe, grund = self._summe(pfad)
+            if grund is None:
+                continue
             if summe is None:
                 stand.unlesbar[name] = grund
             elif name not in hier or hier[name][0] != summe:
@@ -207,11 +209,11 @@ def _kennung(modelle: Iterable[tuple[str, tuple[str, Path]]]) -> tuple[str, floa
 def uebernimm(modelle: dict[str, Path], ordner: Path) -> None:
     """Modelle und YAML von der Freigabe holen. Erst alle prüfen, dann ablegen, damit nichts halb Neues entsteht."""
     inhalte = {name: _inhalt(pfad) for name, pfad in modelle.items()}
-    karte = inhalte.pop(KARTE, None)
-    for name, daten in inhalte.items():
-        lege_ab(ordner, name, daten)
-    if karte is not None:  # zuletzt, sie verweist auf die Modelle
-        _tausche(ordner, KARTE, karte)
+    for name, daten in sorted(inhalte.items(), key=lambda x: x[0].endswith(YAML)):  # YAML zuletzt, sie verweist auf die Modelle
+        if name.endswith(YAML):
+            _tausche(ordner, name, daten)
+        else:
+            lege_ab(ordner, name, daten)
 
 
 def ordner_vorschlaege(wurzeln: Iterable[Path], hoechstens: int = 60) -> list[str]:

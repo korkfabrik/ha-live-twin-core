@@ -5,7 +5,7 @@ from datetime import timedelta
 DOMAIN = "live_twin"
 ORDNER = "live_twin"  # unterhalb von /config
 ENDUNGEN = (".glb.gz", ".glb")
-KARTE = "karte.yaml"  # die YAML der Karte, liegt neben den Modellen
+YAML = ".yaml"  # die YAML der Karte liegt neben den Modellen, der Name ist frei
 GROESSTE_KARTE = 5 * 1024 * 1024
 FREIGABE = "freigabe"  # Einstellung: Ordner, in dem neue Modelle bereitgelegt werden
 TAKT = timedelta(minutes=5)

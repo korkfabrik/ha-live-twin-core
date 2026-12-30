@@ -39,12 +39,12 @@ def test_nur_im_ordner(tmp_path):
     o = tmp_path / "live_twin"
     o.mkdir()
     (tmp_path / "secrets.yaml").write_bytes(KARTE)
-    assert k.oeffne_karte(o) is None and k.oeffne_karte(tmp_path / "weg") is None
+    assert k.oeffne_karte(o, "karte.yaml") is None and k.oeffne_karte(tmp_path / "weg", "karte.yaml") is None
     (o / "karte.yaml").symlink_to(tmp_path / "secrets.yaml")
-    assert k.oeffne_karte(o) is None
+    assert k.oeffne_karte(o, "karte.yaml") is None
     (o / "karte.yaml").unlink()
     (o / "karte.yaml").write_bytes(KARTE)
-    assert json.loads(k.oeffne_karte(o)[0])["etagen"]
+    assert json.loads(k.oeffne_karte(o, "karte.yaml")[0])["etagen"]
 
 
 def test_zusammen_mit_modellen(tmp_path):
@@ -69,3 +69,31 @@ def test_zusammen_mit_modellen(tmp_path):
     with pytest.raises(k.Kaputt):
         m.uebernimm({"eg": frei / "eg.glb", "karte.yaml": frei / "karte.yaml"}, o)
     assert m.lies(o / "eg.glb.gz") == glb("1") and (o / "karte.yaml").read_bytes() == KARTE
+
+
+def test_name_ist_frei_fremdes_bleibt_draussen(tmp_path):
+    frei, o = tmp_path / "frei", tmp_path / "o"
+    frei.mkdir()
+    (frei / "Mein Haus v49.yaml").write_bytes(KARTE)
+    (frei / "alt.yaml").write_bytes(b"type: custom:haus-3d-karte\nkarte: {floors: [{id: eg}]}\n")
+    (frei / "kaputt.yaml").write_bytes(b"type: custom:ha-live-twin\netagen: [\n")
+    # Andere YAML im selben Ordner: weder angeboten noch als Fehler gemeldet
+    (frei / "licht.yaml").write_bytes(b"- alias: Licht\n")
+    (frei / "secrets.yaml").write_bytes(b"geheim: ja\n")
+    (frei / "schrott.yaml").write_bytes(b"a: [")
+    (frei / "karte_ha.yaml").write_bytes(b"karte: Text\n")
+    (frei / ".versteckt.yaml").write_bytes(KARTE)
+    (frei / "ordner.yaml").mkdir()
+    v = m.Vergleich()
+    s = v.pruefe(frei, o)
+    assert list(s.neu) == ["Mein Haus v49.yaml", "alt.yaml"] and list(s.unlesbar) == ["kaputt.yaml"]
+    m.uebernimm(s.neu, o)
+    assert k.kartennamen(o) == ["Mein Haus v49.yaml", "alt.yaml"] and not v.pruefe(frei, o).neu
+    # Fremdes im eigenen Ordner zählt nicht und kommt nicht heraus
+    (o / "secrets.yaml").write_bytes(b"geheim: ja\n")
+    assert v.pruefe(frei, o).installiert[0] == s.bereit[0] and len(k.kartennamen(o)) == 2
+    with pytest.raises(k.Kaputt) as f:
+        k.oeffne_karte(o, "secrets.yaml")
+    assert "geheim" not in str(f.value)
+    for falsch in ("../secrets.yaml", "a/b.yaml", "karte.yml", ".versteckt.yaml", "karte\0.yaml"):
+        assert k.oeffne_karte(o, falsch) is None

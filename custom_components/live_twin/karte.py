@@ -10,13 +10,19 @@ import stat
 
 import yaml
 
-from .const import GROESSTE_KARTE, KARTE
+from .const import GROESSTE_KARTE, YAML
 
 
 class Kaputt(Exception):
     """Die YAML ist nicht zu gebrauchen. Der Text ist für den Nutzer."""
 
 
+class Fremd(Kaputt):
+    """Eine andere YAML, etwa eine Automation. Sie geht uns nichts an und wird nicht gemeldet."""
+
+
+# Daran ist eine YAML der Karte auch dann zu erkennen, wenn sie sich nicht lesen lässt
+_MERKMALE = (b"custom:ha-live-twin", b"custom:haus-3d-karte", b"etagen:", b"floors:")
 _LESER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)  # einfache Werte, sonst nichts
 
 
@@ -53,15 +59,39 @@ def _keine_doppelten(wurzel: yaml.Node) -> None:
                 gesehen.add(schluessel.value)
 
 
-def karte_in(ordner: Path) -> Path | None:
-    """`karte.yaml` direkt im Ordner. Links nach außen zählen nicht."""
+def ist_yaml(datei: str) -> bool:
+    """Reiner Dateiname mit Endung .yaml, nicht versteckt."""
+    return datei.endswith(YAML) and not datei.startswith(".") and not any(z in "/\\:" or ord(z) < 32 for z in datei)
+
+
+def karten_in(ordner: Path) -> dict[str, Path]:
+    """Alle YAML-Dateien direkt im Ordner. Links nach außen zählen nicht. Ob sie zur Karte gehören, zeigt erst der Inhalt."""
+    aus: dict[str, Path] = {}
     try:
-        pfad = (ordner / KARTE).resolve(strict=True)
-        if pfad.parent != ordner.resolve(strict=True) or pfad.name != KARTE or not stat.S_ISREG(pfad.stat().st_mode):
-            return None
+        wurzel = ordner.resolve(strict=True)
+        eintraege = sorted(p for p in ordner.iterdir() if ist_yaml(p.name))
     except OSError:
-        return None
-    return pfad
+        return aus
+    for eintrag in eintraege:
+        try:
+            pfad = eintrag.resolve(strict=True)
+            if pfad.parent == wurzel and ist_yaml(pfad.name) and stat.S_ISREG(pfad.stat().st_mode):
+                aus[eintrag.name] = pfad
+        except OSError:
+            continue
+    return aus
+
+
+def kartennamen(ordner: Path) -> list[str]:
+    """Nur die Dateien, mit denen die Karte etwas anfangen kann."""
+    aus = []
+    for name, pfad in karten_in(ordner).items():
+        try:
+            lies_karte(pfad)
+        except (Kaputt, OSError):
+            continue
+        aus.append(name)
+    return aus
 
 
 def als_json(text: bytes) -> bytes:
@@ -73,8 +103,9 @@ def als_json(text: bytes) -> bytes:
         raise Kaputt(f"{zeile}{e.problem or 'kein gültiges YAML'}") from e
     except (yaml.YAMLError, ValueError, TypeError, RecursionError) as e:
         raise Kaputt("kein gültiges YAML, bitte als UTF-8 speichern") from e
-    if not isinstance(daten, dict) or not (daten.get("etagen") or daten.get("karte")):
-        raise Kaputt("Das ist keine YAML der Karte, `etagen` fehlt")
+    alt = daten.get("karte") if isinstance(daten, dict) else None
+    if not isinstance(daten, dict) or not ((isinstance(daten.get("etagen"), list) and daten["etagen"]) or (isinstance(alt, dict) and "floors" in alt)):
+        raise Fremd("Das ist keine YAML der Karte, `etagen` fehlt")
     try:
         _zaehle(daten)
         return json.dumps(daten, ensure_ascii=False, allow_nan=False, default=_datum).encode()
@@ -107,14 +138,19 @@ def lies_karte(pfad: Path) -> bytes:
     with pfad.open("rb") as datei:
         text = datei.read(GROESSTE_KARTE + 1)
     if len(text) > GROESSTE_KARTE:
-        raise Kaputt("Die Datei ist zu groß")
-    als_json(text)
+        raise Fremd("Die Datei ist zu groß")
+    try:
+        als_json(text)
+    except Kaputt as e:
+        if any(m in text for m in _MERKMALE):
+            raise Kaputt(str(e)) from e
+        raise Fremd(str(e)) from e
     return text
 
 
-def oeffne_karte(ordner: Path) -> tuple[bytes, str] | None:
+def oeffne_karte(ordner: Path, name: str) -> tuple[bytes, str] | None:
     """JSON und Kennung der installierten YAML, None wenn es keine gibt."""
-    if not (pfad := karte_in(ordner)):
+    if not (pfad := karten_in(ordner).get(name)):
         return None
     try:
         with pfad.open("rb") as datei:
