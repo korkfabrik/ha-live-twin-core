@@ -51,6 +51,10 @@ Lädst du ein Modell zusätzlich von Hand hoch, bietet die Integration danach wi
 
 Soll es ohne Nachfrage gehen, reicht eine Automation: Auslöser `update.hausmodelle` wechselt auf `on`, Aktion `update.install`. Mit der Bedingung `{{ not state_attr('update.hausmodelle', 'fehlende_namen') }}` wartet sie, wenn Namen fehlen.
 
+## Offene Karten laden von selbst neu
+
+Nach „Aktualisieren“ oder „Modell hochladen“ sagt die Integration allen offenen Karten Bescheid. Sie holen nur, was sich geändert hat, auch auf Tablets ohne Administratorrechte. Dafür brauchst du die Karte ab 0.28.0. Dateien, die du von Hand in den Ordner legst, meldet die Integration nicht: Ein Modell kommt dann beim nächsten Etagenwechsel, eine YAML beim Neuladen der Seite.
+
 ## Warnung, wenn Namen fehlen
 
 Heißt ein Objekt im neuen Modell anders, reagiert die Lampe oder der Rollladen dazu in der Karte nicht mehr. Die Integration vergleicht deshalb vor jedem Hochladen und Aktualisieren das Modell mit deiner YAML und nennt dir die Namen, die verloren gehen. Im Update stehen sie unter den Neuerungen und im Attribut `fehlende_namen`. Übernehmen kannst du trotzdem.

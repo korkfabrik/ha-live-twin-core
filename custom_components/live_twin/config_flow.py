@@ -15,6 +15,7 @@ from .abgleich import kurz
 from .const import DOMAIN, FREIGABE
 from .karte import kartennamen
 from .koordinator import modellordner
+from .meldung import melde
 from .modelle import Unlesbar, fehlt_nach, lege_ab, lies, modellname, ordner_vorschlaege, ordnerfehler, uebersicht, vorhandene
 
 DATEI = "datei"
@@ -126,6 +127,7 @@ class LiveTwinOptionsFlow(OptionsFlowWithReload):
         return await self._gespeichert()
 
     async def _gespeichert(self) -> ConfigFlowResult:
+        await melde(self.hass)
         if koordinator := getattr(self.config_entry, "runtime_data", None):
             await koordinator.async_request_refresh()
         return await self.async_step_hochgeladen()

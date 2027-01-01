@@ -59,7 +59,7 @@
       },
       "hochgeladen": {
         "title": "Model saved",
-        "description": "“{name}” is ready. In the card it is:\n\n`{adresse}`\n\nReload the dashboard to see it.",
+        "description": "“{name}” is ready. In the card it is:\n\n`{adresse}`\n\nOpen cards load it by themselves (card 0.28.0 or later), otherwise reload the dashboard.",
         "menu_options": {
           "hochladen": "Upload another model",
           "fertig": "Done"

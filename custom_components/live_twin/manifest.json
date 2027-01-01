@@ -3,7 +3,7 @@
   "name": "HA Live Twin Core",
   "codeowners": ["@korkfabrik"],
   "config_flow": true,
-  "dependencies": ["file_upload", "http"],
+  "dependencies": ["file_upload", "http", "websocket_api"],
   "documentation": "https://github.com/korkfabrik/ha-live-twin-core",
   "integration_type": "service",
   "iot_class": "local_polling",

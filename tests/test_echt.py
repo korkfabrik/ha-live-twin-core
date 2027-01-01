@@ -102,7 +102,7 @@ async def ablauf(u, cfg):
         fluss, optionen = "/api/config/config_entries/flow", "/api/config/config_entries/options/flow"
         form = await sende(fluss, {"handler": "live_twin"})
         assert form["step_id"] == "user" and form["description_placeholders"] == {"ordner": str(eigen), "modelle": "eg"}
-        assert (await sende(f"{fluss}/{form['flow_id']}", {"freigabe": str(cfg / "www")}))["errors"] == {"freigabe": "nicht_da"}
+        assert (await sende(f"{fluss}/{form['flow_id']}", {"freigabe": str(cfg / "gibtsnicht")}))["errors"] == {"freigabe": "nicht_da"}
         fertig = await sende(f"{fluss}/{form['flow_id']}")
         assert fertig["type"] == "create_entry"
         eintrag = fertig["result"]["entry_id"]
@@ -196,6 +196,43 @@ async def ablauf(u, cfg):
         f = await sende(optionen, {"handler": eintrag})
         platz = f["description_placeholders"]
         assert platz["karten"] == "`/api/live_twin/haus_v49.yaml`" and "- **eg**: eg.glb.gz, " in platz["modelle"] and "~~eg.glb, " in platz["modelle"]
+
+        # --- Offene Karten erfahren sofort davon
+        async with s.ws_connect(u + "/api/websocket") as ws:
+            await ws.receive_json()
+            await ws.send_json({"type": "auth", "access_token": h["Authorization"].split()[1]})
+            await ws.receive_json()
+            await ws.send_json({"id": 1, "type": "live_twin/abonniere"})
+            assert (await ws.receive_json())["success"]
+            stand = (await ws.receive_json())["event"]
+            assert list(stand) == ["stand"] and len(stand["stand"]) == 16
+            f = await menue("hochladen")
+            await sende(f"{optionen}/{f}", await lade_hoch("neu.glb", glb("meldung")))
+            zweiter = (await ws.receive_json(timeout=5))["event"]
+            assert zweiter != stand
+            (frei / "og.glb").write_bytes(glb("meldung"))
+            await vergleiche()
+            await entitaet(lambda z: z["state"] == "on")
+            await sende("/api/services/update/install", wer)
+            # Lädt die Integration neu, kommt derselbe Stand noch einmal. Die Karte übergeht ihn
+            while (dritter := (await ws.receive_json(timeout=5))["event"]) == zweiter:
+                pass
+            assert dritter != stand
+            await entitaet(lambda z: z["state"] == "off")
+        (eigen / "neu.glb.gz").unlink()
+        # Noch nicht bereit, wie kurz nach einem Neustart: erst keine Meldung, dann von selbst
+        async with s.ws_connect(u + "/api/websocket") as ws:
+            await ws.receive_json()
+            await ws.send_json({"type": "auth", "access_token": h["Authorization"].split()[1]})
+            await ws.receive_json()
+            await ws.send_json({"id": 1, "type": "config_entries/disable", "entry_id": eintrag, "disabled_by": "user"})
+            assert (await ws.receive_json())["success"]
+            await ws.send_json({"id": 2, "type": "live_twin/abonniere"})
+            assert (await ws.receive_json())["success"]
+            await ws.send_json({"id": 3, "type": "config_entries/disable", "entry_id": eintrag, "disabled_by": None})
+            antworten = [await ws.receive_json(timeout=5) for _ in range(2)]
+            assert sorted((a["id"], a["type"]) for a in antworten) == [(2, "event"), (3, "result")]
+            assert (await hole(P + "eg.glb"))[0] == 200
 
         # --- Namensabgleich: das neue Modell kennt ein Objekt aus der YAML nicht mehr
         (eigen / "haus_v49.yaml").write_bytes(KARTE + b"rolllaeden: [{ objekt: eg_rollo, entity: cover.beispiel_a }]\n")

@@ -12,6 +12,7 @@ from homeassistant.util import dt as dt_util
 from .abgleich import kurz
 from .const import DOMAIN
 from .koordinator import Koordinator, LiveTwinEntry
+from .meldung import melde
 
 # Texte der Entität kann Home Assistant nicht aus den Übersetzungen nehmen
 SAETZE = {
@@ -97,4 +98,7 @@ class ModellUpdate(CoordinatorEntity[Koordinator], UpdateEntity):
 
     async def async_install(self, version: str | None, backup: bool, **kwargs: Any) -> None:
         """Übernehmen."""
-        await self.coordinator.uebernimm()
+        try:
+            await self.coordinator.uebernimm()
+        finally:
+            await melde(self.hass)

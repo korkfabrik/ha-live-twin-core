@@ -59,7 +59,7 @@
       },
       "hochgeladen": {
         "title": "Modell gespeichert",
-        "description": "„{name}“ ist da. In der Karte heißt es:\n\n`{adresse}`\n\nZum Anzeigen das Dashboard neu laden.",
+        "description": "„{name}“ ist da. In der Karte heißt es:\n\n`{adresse}`\n\nOffene Karten laden es von selbst (Karte ab 0.28.0), sonst das Dashboard neu laden.",
         "menu_options": {
           "hochladen": "Noch ein Modell hochladen",
           "fertig": "Fertig"
