@@ -40,13 +40,21 @@
       },
       "hochladen": {
         "title": "Upload a model",
-        "description": "The file is checked, compressed and replaces the current model right away.",
+        "description": "The file is checked, compressed and replaces the current model right away. If names from your YAML are missing, you are asked first.",
         "data": {
           "datei": "File (.glb or .glb.gz)",
           "name": "Save as which model?"
         },
         "data_description": {
           "name": "Leave empty to use the file name, or pick the model to replace."
+        }
+      },
+      "namen": {
+        "title": "Names are missing",
+        "description": "Your YAML uses objects that the current model “{name}” has and the new one does not:\n\n{namen}\n\nWhatever uses them will stop reacting in the card. Nothing has been saved yet.",
+        "menu_options": {
+          "trotzdem": "Save anyway",
+          "hochladen": "Choose another file"
         }
       },
       "hochgeladen": {
@@ -66,6 +74,9 @@
       "keine_glb": "This is not a complete GLB model. Use .glb or .glb.gz.",
       "name_ungueltig": "This name does not work. Avoid slashes, colons and a leading dot.",
       "nicht_gespeichert": "The file could not be saved. Select it again."
+    },
+    "abort": {
+      "nicht_gespeichert": "The file could not be saved. The current model stays in use."
     }
   },
   "device": {

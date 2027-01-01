@@ -197,6 +197,28 @@ async def ablauf(u, cfg):
         platz = f["description_placeholders"]
         assert platz["karten"] == "`/api/live_twin/haus_v49.yaml`" and "- **eg**: eg.glb.gz, " in platz["modelle"] and "~~eg.glb, " in platz["modelle"]
 
+        # --- Namensabgleich: das neue Modell kennt ein Objekt aus der YAML nicht mehr
+        (eigen / "haus_v49.yaml").write_bytes(KARTE + b"rolllaeden: [{ objekt: eg_rollo, entity: cover.beispiel_a }]\n")
+        f = await menue("hochladen")
+        assert (await sende(f"{optionen}/{f}", await lade_hoch("eg.glb", glb("mit", namen=["eg_rollo"]))))["step_id"] == "hochgeladen"
+        await sende(f"{optionen}/{f}", {"next_step_id": "hochladen"})
+        r = await sende(f"{optionen}/{f}", await lade_hoch("eg.glb", glb("ohne")))
+        assert (r["step_id"], r["menu_options"], r["description_placeholders"]) == ("namen", ["trotzdem", "hochladen"], {"name": "eg", "namen": "`eg_rollo`"})
+        assert (await hole(P + "eg.glb"))[1] == glb("mit", namen=["eg_rollo"]), "vor der Antwort bleibt das alte"
+        await vergleiche()
+        z = await entitaet(lambda z: z["state"] == "on")
+        assert z["attributes"]["fehlende_namen"] == {"eg": ["eg_rollo"]} and "eg (1)" in z["attributes"]["release_summary"]
+        async with s.ws_connect(u + "/api/websocket") as ws:
+            await ws.receive_json()
+            await ws.send_json({"type": "auth", "access_token": h["Authorization"].split()[1]})
+            await ws.receive_json()
+            await ws.send_json({"id": 1, "type": "update/release_notes", "entity_id": "update.hausmodelle"})
+            assert "- eg: `eg_rollo`" in (await ws.receive_json())["result"]["release_notes"]
+        assert (await sende(f"{optionen}/{f}", {"next_step_id": "trotzdem"}))["step_id"] == "hochgeladen"
+        assert (await hole(P + "eg.glb"))[1] == glb("ohne")
+        await sende("/api/services/update/install", wer)
+        await entitaet(lambda z: z["state"] == "off")
+
         # --- Freigabe fällt aus: Haus bleibt da, auch nach dem Neuladen. Danach geht es weiter
         frei.rename(cfg / "weg")
         await sende(f"/api/config/config_entries/entry/{eintrag}/reload")

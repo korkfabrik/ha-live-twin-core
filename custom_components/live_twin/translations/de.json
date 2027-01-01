@@ -40,13 +40,21 @@
       },
       "hochladen": {
         "title": "Modell hochladen",
-        "description": "Die Datei wird geprüft, gepackt und ersetzt das bisherige Modell sofort.",
+        "description": "Die Datei wird geprüft, gepackt und ersetzt das bisherige Modell sofort. Fehlen darin Namen aus deiner YAML, fragt die Integration vorher nach.",
         "data": {
           "datei": "Datei (.glb oder .glb.gz)",
           "name": "Als welches Modell speichern?"
         },
         "data_description": {
           "name": "Leer lassen, dann gilt der Dateiname. Oder das Modell wählen, das ersetzt werden soll."
+        }
+      },
+      "namen": {
+        "title": "Namen fehlen",
+        "description": "Deine YAML benutzt Objekte, die das bisherige Modell „{name}“ hat und das neue nicht:\n\n{namen}\n\nWas daran hängt, reagiert in der Karte dann nicht mehr. Gespeichert ist noch nichts.",
+        "menu_options": {
+          "trotzdem": "Trotzdem speichern",
+          "hochladen": "Andere Datei wählen"
         }
       },
       "hochgeladen": {
@@ -66,6 +74,9 @@
       "keine_glb": "Das ist kein vollständiges GLB-Modell. Erlaubt sind .glb und .glb.gz.",
       "name_ungueltig": "Dieser Name geht nicht. Bitte ohne Schrägstrich, Doppelpunkt und Punkt am Anfang.",
       "nicht_gespeichert": "Die Datei ließ sich nicht speichern. Bitte noch einmal auswählen."
+    },
+    "abort": {
+      "nicht_gespeichert": "Die Datei ließ sich nicht speichern. Das bisherige Modell gilt weiter."
     }
   },
   "device": {

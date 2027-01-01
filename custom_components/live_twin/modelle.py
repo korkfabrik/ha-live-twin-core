@@ -18,8 +18,9 @@ import tempfile
 import unicodedata
 import zlib
 
+from .abgleich import Gebraucht, gebraucht, objekte_im_modell, verschwunden
 from .const import ENDUNGEN, GROESSTE, YAML
-from .karte import Fremd, Kaputt, karten_in, lies_karte
+from .karte import Fremd, Kaputt, als_daten, karten_in, lies_karte
 
 
 class Unlesbar(Exception):
@@ -171,6 +172,11 @@ class Stand:
     unlesbar: dict[str, str] = field(default_factory=dict)  # Name und Grund
     installiert: tuple[str, float] | None = None  # Kennung und Zeit der jüngsten Datei
     bereit: tuple[str, float] | None = None
+    fehlt: dict[str, list[str]] = field(default_factory=dict)  # Modell oder YAML und Namen, die danach ins Leere gehen
+
+
+def _namen(pfad: Path, daten: bytes) -> frozenset[str] | Gebraucht:
+    return gebraucht(als_daten(daten)) if pfad.name.endswith(YAML) else objekte_im_modell(daten)
 
 
 def _inhalt(pfad: Path) -> bytes:
@@ -183,6 +189,7 @@ class Vergleich:
     def __init__(self) -> None:
         """Leerer Merker."""
         self._merker: dict[Path, tuple[tuple[int, int], str | None, str | None]] = {}
+        self._namen: dict[Path, frozenset[str] | Gebraucht] = {}
 
     def _summe(self, pfad: Path) -> tuple[str | None, str | None]:
         """Prüfsumme, oder None und der Grund. Beides None: Die Datei geht uns nichts an."""
@@ -190,7 +197,9 @@ class Vergleich:
         stempel = (info.st_mtime_ns, info.st_size)
         if self._merker.get(pfad, (None,))[0] != stempel:
             try:
-                summe, grund = hashlib.sha256(_inhalt(pfad)).hexdigest(), ""
+                daten = _inhalt(pfad)
+                summe, grund = hashlib.sha256(daten).hexdigest(), ""
+                self._namen[pfad] = _namen(pfad, daten)
             except Fremd:
                 summe, grund = None, None
             except (Unlesbar, Kaputt) as e:
@@ -218,8 +227,58 @@ class Vergleich:
                 danach[name] = (summe, pfad)
         stand.installiert = _kennung(hier.items())
         stand.bereit = _kennung(danach.items())
+        stand.fehlt = self._fehlt(stand, hier, danach)
         self._merker = {p: w for p, w in self._merker.items() if p.exists()}
+        self._namen = {p: n for p, n in self._namen.items() if p in self._merker}
         return stand
+
+    def _fehlt(self, stand: Stand, hier: dict[str, tuple[str, Path]], danach: dict[str, tuple[str, Path]]) -> dict[str, list[str]]:
+        """Namen aus der YAML, die nach dem Übernehmen kein Objekt mehr finden."""
+        fehlt: dict[str, list[str]] = {}
+        neue = {name: pfad for name, pfad in stand.neu.items() if name.endswith(YAML)}
+        karten = neue or juengste({name: pfad for name, (summe, pfad) in danach.items() if name.endswith(YAML) and summe})
+        verlangt = {name: self._namen[pfad] for name, pfad in karten.items()}
+        alle = frozenset().union(*(g.objekte for g in verlangt.values()))
+        for name, pfad in stand.neu.items():
+            if name not in neue and name in hier and hier[name][0]:
+                if weg := verschwunden(self._namen[hier[name][1]], self._namen[pfad], alle):
+                    fehlt[name] = weg
+        # Eine neue YAML sucht in ihren eigenen Modellen. Kennen wir eines davon nicht, bleibt es offen
+        for name in neue:
+            g = verlangt[name]
+            modelle = [danach.get(modellname(d) or "") for d in g.dateien]
+            if g.fremd or not modelle or not all(q and q[0] for q in modelle):
+                continue
+            schon = {n for liste in fehlt.values() for n in liste}
+            if weg := sorted(g.objekte - schon - frozenset().union(*(self._namen[q[1]] for q in modelle))):
+                fehlt[name] = weg
+        return fehlt
+
+
+def juengste(karten: dict[str, Path]) -> dict[str, Path]:
+    """Liegen mehrere Fassungen der YAML da, zählt für den Abgleich die neueste."""
+    if not karten:
+        return {}
+    name = max(karten, key=lambda n: karten[n].stat().st_mtime_ns)
+    return {name: karten[name]}
+
+
+def fehlt_nach(ordner: Path, name: str, daten: bytes) -> list[str]:
+    """Abgleich vor dem Hochladen. Leer, wenn es nichts zu vergleichen gibt."""
+    karten = {}
+    for datei, pfad in karten_in(ordner).items():
+        try:
+            lies_karte(pfad)
+        except (Kaputt, OSError):
+            continue
+        karten[datei] = pfad
+    try:
+        if not (alt := vorhandene(ordner).get(name)) or not (karte := juengste(karten)):
+            return []
+        verlangt = gebraucht(als_daten(lies_karte(next(iter(karte.values())))))
+        return verschwunden(objekte_im_modell(lies(alt)), objekte_im_modell(daten), verlangt.objekte)
+    except (Kaputt, Unlesbar, OSError):
+        return []
 
 
 def _kennung(modelle: Iterable[tuple[str, tuple[str, Path]]]) -> tuple[str, float] | None:

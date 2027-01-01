@@ -29,7 +29,7 @@ Erlaubt sind `.glb` und `.glb.gz`. Ein Modell heißt nach seiner Datei ohne Endu
 
 ### 1. Hochladen
 
-Geräte & Dienste, HA Live Twin Core, Zahnrad, „Modell hochladen“. Das geht am Rechner und am Handy, bis 100 MB je Datei. Heißt deine Datei anders als das Modell, etwa `eg_v48.glb`, wählst du darunter aus, welches Modell sie ersetzt. Das neue Modell gilt sofort.
+Geräte & Dienste, HA Live Twin Core, Zahnrad, „Modell hochladen“. Das geht am Rechner und am Handy, bis 100 MB je Datei. Fehlen im neuen Modell Objekte, die deine YAML benutzt, fragt die Integration vorher nach. Heißt deine Datei anders als das Modell, etwa `eg_v48.glb`, wählst du darunter aus, welches Modell sie ersetzt. Das neue Modell gilt sofort.
 
 ### 2. Selbst pflegen
 
@@ -49,7 +49,15 @@ Verglichen wird der Inhalt, nicht das Datum. Halb kopierte oder kaputte Dateien 
 
 Lädst du ein Modell zusätzlich von Hand hoch, bietet die Integration danach wieder das von der Freigabe an. Bleib je Modell am besten bei einem Weg.
 
-Soll es ohne Nachfrage gehen, reicht eine Automation: Auslöser `update.hausmodelle` wechselt auf `on`, Aktion `update.install`.
+Soll es ohne Nachfrage gehen, reicht eine Automation: Auslöser `update.hausmodelle` wechselt auf `on`, Aktion `update.install`. Mit der Bedingung `{{ not state_attr('update.hausmodelle', 'fehlende_namen') }}` wartet sie, wenn Namen fehlen.
+
+## Warnung, wenn Namen fehlen
+
+Heißt ein Objekt im neuen Modell anders, reagiert die Lampe oder der Rollladen dazu in der Karte nicht mehr. Die Integration vergleicht deshalb vor jedem Hochladen und Aktualisieren das Modell mit deiner YAML und nennt dir die Namen, die verloren gehen. Im Update stehen sie unter den Neuerungen und im Attribut `fehlende_namen`. Übernehmen kannst du trotzdem.
+
+- Die YAML muss dafür in `/config/live_twin/` oder auf der Freigabe liegen. Steht sie nur im Dashboard, kennt die Integration sie nicht. Bei mehreren Fassungen zählt die neueste.
+- Gemeldet wird, was das bisherige Modell hatte und das neue nicht. Bei einer neuen YAML auch, was in keinem ihrer Modelle vorkommt.
+- Dateien, die du selbst in den Ordner legst, vergleicht sie nicht.
 
 ## Die YAML gleich mitliefern
 

@@ -11,10 +11,11 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.selector import FileSelector, FileSelectorConfig, SelectSelector, SelectSelectorConfig, SelectSelectorMode
 from homeassistant.util import dt as dt_util
 
+from .abgleich import kurz
 from .const import DOMAIN, FREIGABE
 from .karte import kartennamen
 from .koordinator import modellordner
-from .modelle import Unlesbar, lege_ab, lies, modellname, ordner_vorschlaege, ordnerfehler, uebersicht, vorhandene
+from .modelle import Unlesbar, fehlt_nach, lege_ab, lies, modellname, ordner_vorschlaege, ordnerfehler, uebersicht, vorhandene
 
 DATEI = "datei"
 NAME = "name"
@@ -71,6 +72,8 @@ class LiveTwinOptionsFlow(OptionsFlowWithReload):
     """Konfigurieren: Modell hochladen oder Freigabe ändern."""
 
     _name = ""  # zuletzt hochgeladenes Modell
+    _wartet: bytes | None = None  # geprüft, aber es fehlen Namen: erst nach Rückfrage speichern
+    _fehlt: list[str] = []
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Auswahl."""
@@ -92,13 +95,14 @@ class LiveTwinOptionsFlow(OptionsFlowWithReload):
 
     async def async_step_hochladen(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Eine Datei vom eigenen Gerät annehmen."""
+        self._wartet = None
         fehler: dict[str, str] = {}
         ordner = modellordner(self.hass)
         if user_input is not None:
             name, art = await self.hass.async_add_executor_job(self._nimm_an, user_input[DATEI], user_input.get(NAME), ordner)
             if not art:
                 self._name = name
-                return await self.async_step_hochgeladen()
+                return await (self.async_step_namen() if self._wartet else self._gespeichert())
             fehler["base"] = art
         modelle = await self.hass.async_add_executor_job(vorhandene, ordner)
         schema = vol.Schema({
@@ -106,6 +110,25 @@ class LiveTwinOptionsFlow(OptionsFlowWithReload):
             vol.Optional(NAME, description={"suggested_value": (user_input or {}).get(NAME)}): _auswahl(list(modelle)),
         })
         return self.async_show_form(step_id="hochladen", data_schema=schema, errors=fehler)
+
+    async def async_step_namen(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Die YAML nennt Objekte, die im neuen Modell fehlen: nachfragen, noch ist nichts ersetzt."""
+        return self.async_show_menu(step_id="namen", menu_options=["trotzdem", "hochladen"], description_placeholders={"name": self._name, "namen": kurz([f"`{n}`" for n in self._fehlt], 20)})
+
+    async def async_step_trotzdem(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Nach der Rückfrage doch speichern."""
+        daten, self._wartet = self._wartet, None
+        try:
+            if daten:
+                await self.hass.async_add_executor_job(lege_ab, modellordner(self.hass), self._name, daten)
+        except (OSError, ValueError):
+            return self.async_abort(reason="nicht_gespeichert")
+        return await self._gespeichert()
+
+    async def _gespeichert(self) -> ConfigFlowResult:
+        if koordinator := getattr(self.config_entry, "runtime_data", None):
+            await koordinator.async_request_refresh()
+        return await self.async_step_hochgeladen()
 
     async def async_step_hochgeladen(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Bestätigen und die Adresse für die Karte zeigen."""
@@ -123,7 +146,12 @@ class LiveTwinOptionsFlow(OptionsFlowWithReload):
                 name = (modellname(wunsch) or modellname(f"{wunsch}.glb")) if wunsch else modellname(datei.name)
                 if not name:
                     return "", "name_ungueltig" if wunsch else "keine_glb"
-                lege_ab(ordner, name, lies(datei))
+                daten = lies(datei)
+                self._fehlt = fehlt_nach(ordner, name, daten)
+                if self._fehlt:
+                    self._wartet = daten
+                else:
+                    lege_ab(ordner, name, daten)
         except Unlesbar:
             return "", "keine_glb"
         except (OSError, ValueError):
