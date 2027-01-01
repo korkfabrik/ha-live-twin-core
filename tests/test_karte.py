@@ -35,6 +35,15 @@ def test_verweise_werden_nicht_riesig():
         k.als_json("\n".join(zeilen).encode())
 
 
+def test_zusammengefuehrte_bloecke_werden_nicht_riesig():
+    zeilen = ["a0: &a0 {k: 1}", *(f"a{i}: &a{i} {{<<: [*a{i - 1}, *a{i - 1}]}}" for i in range(1, 60)), "etagen: [1]"]
+    with pytest.raises(k.Kaputt, match="Verweise"):
+        k.als_json("\n".join(zeilen).encode())
+    with pytest.raises(k.Kaputt):
+        k.als_json(b"etagen: &a [*a]")
+    assert json.loads(k.als_json(b"v: &v {tippen: info}\netagen: [{<<: *v, id: eg}]"))["etagen"] == [{"tippen": "info", "id": "eg"}]
+
+
 def test_nur_im_ordner(tmp_path):
     o = tmp_path / "live_twin"
     o.mkdir()

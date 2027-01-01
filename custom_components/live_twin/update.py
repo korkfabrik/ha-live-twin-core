@@ -22,8 +22,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: LiveTwinEntry, async_add
 def _text(stand: tuple[str, float] | None) -> str:
     if stand is None:
         return "-"
-    kennung, zeit = stand
-    return f"{dt_util.as_local(dt_util.utc_from_timestamp(zeit)):%Y-%m-%d %H:%M} ({kennung})"
+    return stand[0]  # nur der Inhalt zählt, ein übersprungener Stand darf nicht wegen eines neuen Datums zurückkommen
 
 
 class ModellUpdate(CoordinatorEntity[Koordinator], UpdateEntity):

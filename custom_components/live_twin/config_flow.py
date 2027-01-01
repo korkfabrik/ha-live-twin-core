@@ -9,11 +9,12 @@ from homeassistant.components.file_upload import process_uploaded_file
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlowWithReload
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.selector import FileSelector, FileSelectorConfig, SelectSelector, SelectSelectorConfig, SelectSelectorMode
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, FREIGABE
 from .karte import kartennamen
 from .koordinator import modellordner
-from .modelle import Unlesbar, lege_ab, lies, modellname, ordner_vorschlaege, ordnerfehler, vorhandene
+from .modelle import Unlesbar, lege_ab, lies, modellname, ordner_vorschlaege, ordnerfehler, uebersicht, vorhandene
 
 DATEI = "datei"
 NAME = "name"
@@ -74,9 +75,9 @@ class LiveTwinOptionsFlow(OptionsFlowWithReload):
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Auswahl."""
         ordner = modellordner(self.hass)
-        modelle = await self.hass.async_add_executor_job(vorhandene, ordner)
+        modelle = await self.hass.async_add_executor_job(uebersicht, ordner, dt_util.get_default_time_zone())
         karten = await self.hass.async_add_executor_job(kartennamen, ordner)
-        platz = {"modelle": ", ".join(modelle) or "-", "karten": ", ".join(f"`/api/live_twin/{k}`" for k in karten) or "-"}
+        platz = {"modelle": modelle, "karten": ", ".join(f"`/api/live_twin/{k}`" for k in karten) or "-"}
         return self.async_show_menu(step_id="init", menu_options=["hochladen", "freigabe"], description_placeholders=platz)
 
     async def async_step_freigabe(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -96,8 +97,6 @@ class LiveTwinOptionsFlow(OptionsFlowWithReload):
         if user_input is not None:
             name, art = await self.hass.async_add_executor_job(self._nimm_an, user_input[DATEI], user_input.get(NAME), ordner)
             if not art:
-                if koordinator := getattr(self.config_entry, "runtime_data", None):
-                    await koordinator.async_request_refresh()
                 self._name = name
                 return await self.async_step_hochgeladen()
             fehler["base"] = art

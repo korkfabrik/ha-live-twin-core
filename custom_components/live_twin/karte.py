@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import stat
+import unicodedata
 
 import yaml
 
@@ -39,13 +40,16 @@ def _lade(text: bytes) -> object:
 
 
 def _keine_doppelten(wurzel: yaml.Node) -> None:
-    """YAML nimmt sonst still den letzten von zwei gleichen Schlüsseln, ein Block ginge verloren."""
-    offen, fertig = [wurzel], set()
+    """YAML nimmt sonst still den letzten von zwei gleichen Schlüsseln, ein Block ginge verloren.
+
+    Zählt dabei mit, Verweise jedes Mal neu: Mit &, * und << werden aus wenigen Zeilen sonst riesige Mengen.
+    """
+    offen, anzahl = [wurzel], 0
     while offen:
         node = offen.pop()
-        if id(node) in fertig:
-            continue
-        fertig.add(id(node))
+        anzahl += 1
+        if anzahl > 200_000:
+            raise Kaputt("Zu viele Werte oder Verweise")
         if isinstance(node, yaml.SequenceNode):
             offen.extend(node.value)
         elif isinstance(node, yaml.MappingNode):
@@ -76,7 +80,7 @@ def karten_in(ordner: Path) -> dict[str, Path]:
         try:
             pfad = eintrag.resolve(strict=True)
             if pfad.parent == wurzel and ist_yaml(pfad.name) and stat.S_ISREG(pfad.stat().st_mode):
-                aus[eintrag.name] = pfad
+                aus[unicodedata.normalize("NFC", eintrag.name)] = pfad  # macOS schreibt Umlaute zerlegt
         except OSError:
             continue
     return aus
@@ -94,8 +98,8 @@ def kartennamen(ordner: Path) -> list[str]:
     return aus
 
 
-def als_json(text: bytes) -> bytes:
-    """Geprüfter Inhalt als JSON. Ob jedes Feld stimmt, weiß nur die Karte selbst."""
+def als_daten(text: bytes) -> dict:
+    """Geprüfter Inhalt. Ob jedes Feld stimmt, weiß nur die Karte selbst."""
     try:
         daten = _lade(text)
     except yaml.MarkedYAMLError as e:
@@ -106,25 +110,16 @@ def als_json(text: bytes) -> bytes:
     alt = daten.get("karte") if isinstance(daten, dict) else None
     if not isinstance(daten, dict) or not ((isinstance(daten.get("etagen"), list) and daten["etagen"]) or (isinstance(alt, dict) and "floors" in alt)):
         raise Fremd("Das ist keine YAML der Karte, `etagen` fehlt")
+    return daten
+
+
+def als_json(text: bytes) -> bytes:
+    """Geprüfter Inhalt als JSON."""
+    daten = als_daten(text)
     try:
-        _zaehle(daten)
         return json.dumps(daten, ensure_ascii=False, allow_nan=False, default=_datum).encode()
     except (ValueError, TypeError, RecursionError) as e:
         raise Kaputt("Ein Wert lässt sich nicht übertragen") from e
-
-
-def _zaehle(daten: object) -> None:
-    """Verweise (&, *) können aus wenigen Zeilen riesige Mengen machen."""
-    offen, anzahl = [daten], 0
-    while offen:
-        d = offen.pop()
-        anzahl += 1
-        if anzahl > 200_000:
-            raise ValueError("zu viel")
-        if isinstance(d, dict):
-            offen.extend(d.values())
-        elif isinstance(d, list):
-            offen.extend(d)
 
 
 def _datum(wert: object) -> str:
@@ -150,7 +145,7 @@ def lies_karte(pfad: Path) -> bytes:
 
 def oeffne_karte(ordner: Path, name: str) -> tuple[bytes, str] | None:
     """JSON und Kennung der installierten YAML, None wenn es keine gibt."""
-    if not (pfad := karten_in(ordner).get(name)):
+    if not (pfad := karten_in(ordner).get(unicodedata.normalize("NFC", name))):
         return None
     try:
         with pfad.open("rb") as datei:

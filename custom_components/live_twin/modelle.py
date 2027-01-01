@@ -3,8 +3,9 @@
 Ein Modell heißt nach seiner Datei ohne Endung. `eg.glb` und `eg.glb.gz` sind dasselbe Modell, es zählt die neuere Datei.
 """
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from datetime import datetime, tzinfo
 import gzip
 import hashlib
 from io import BufferedReader, BytesIO
@@ -14,6 +15,7 @@ from pathlib import Path
 import stat
 import struct
 import tempfile
+import unicodedata
 import zlib
 
 from .const import ENDUNGEN, GROESSTE, YAML
@@ -30,13 +32,14 @@ def modellname(datei: str) -> str | None:
         return None
     for endung in ENDUNGEN:
         if datei.lower().endswith(endung):
-            return datei[: -len(endung)].strip() or None
+            name = unicodedata.normalize("NFC", datei[: -len(endung)].strip())  # macOS schreibt Umlaute zerlegt
+            return None if name.endswith(YAML) else name or None
     return None
 
 
-def finde(ordner: Path) -> dict[str, Path]:
-    """Alle Modelle direkt im Ordner, je Name die neuere Datei. Links nach außen zählen nicht."""
-    aus: dict[str, tuple[int, Path]] = {}
+def _fassungen(ordner: Path) -> dict[str, list[tuple[int, Path]]]:
+    """Alle Modelle direkt im Ordner, je Name die neuere Datei zuerst. Links nach außen zählen nicht."""
+    aus: dict[str, list[tuple[int, Path]]] = {}
     wurzel = ordner.resolve(strict=True)
     for eintrag in ordner.iterdir():
         name = modellname(eintrag.name)
@@ -49,9 +52,23 @@ def finde(ordner: Path) -> dict[str, Path]:
             continue
         if pfad.parent != wurzel or not modellname(pfad.name) or not stat.S_ISREG(info.st_mode):
             continue
-        if name not in aus or info.st_mtime_ns > aus[name][0]:
-            aus[name] = (info.st_mtime_ns, pfad)
-    return {name: pfad for name, (_, pfad) in sorted(aus.items())}
+        aus.setdefault(name, []).append((info.st_mtime_ns, pfad))
+    return {name: sorted(liste, key=lambda f: f[0], reverse=True) for name, liste in sorted(aus.items())}
+
+
+def finde(ordner: Path) -> dict[str, Path]:
+    """Je Modell die Datei, die gilt."""
+    return {name: liste[0][1] for name, liste in _fassungen(ordner).items()}
+
+
+def uebersicht(ordner: Path, zone: tzinfo | None = None) -> str:
+    """Für das Zahnrad: welche Datei je Modell gilt und von wann sie ist. Verdeckte Fassungen stehen durchgestrichen dahinter."""
+    try:
+        alle = _fassungen(ordner)
+    except OSError:
+        return "-"
+    text = lambda f: f"{f[1].name}, {datetime.fromtimestamp(f[0] / 1e9, zone):%Y-%m-%d %H:%M}"
+    return "\n".join(f"- **{name}**: {text(liste[0])}" + "".join(f" ~~{text(f)}~~" for f in liste[1:]) for name, liste in alle.items()) or "-"
 
 
 def vorhandene(ordner: Path) -> dict[str, Path]:
@@ -62,8 +79,8 @@ def vorhandene(ordner: Path) -> dict[str, Path]:
         return {}
 
 
-def oeffne(ordner: Path, datei: str) -> tuple[BufferedReader | bytes, str, bool] | None:
-    """Inhalt, Kennung und ob gepackt. Wer `.glb` verlangt, bekommt es immer ungepackt."""
+def oeffne(ordner: Path, datei: str, bekannt: Callable[[str], bool] = lambda _: False) -> tuple[BufferedReader | bytes | None, str, bool] | None:
+    """Inhalt, Kennung und ob gepackt. Wer `.glb` verlangt, bekommt es immer ungepackt. Ohne Inhalt, wenn die Kennung schon bekannt ist."""
     name = modellname(datei)
     if not name or not (pfad := vorhandene(ordner).get(name)):
         return None
@@ -73,11 +90,15 @@ def oeffne(ordner: Path, datei: str) -> tuple[BufferedReader | bytes, str, bool]
         return None
     info = os.fstat(offen.fileno())
     gepackt = pfad.name.lower().endswith(".gz")
-    kennung = f"{info.st_mtime_ns:x}-{info.st_size:x}"
-    if gepackt and not datei.lower().endswith(".gz"):
+    auspacken = gepackt and not datei.lower().endswith(".gz")
+    kennung = f"{info.st_mtime_ns:x}-{info.st_size:x}{'-u' if auspacken else ''}"
+    if bekannt(kennung):
+        offen.close()
+        return None, kennung, gepackt
+    if auspacken:
         with offen:
             try:
-                return _entpacke(offen), f"{kennung}-u", False
+                return _entpacke(offen), kennung, False
             except Unlesbar:
                 return None
     return offen, kennung, gepackt
@@ -115,16 +136,17 @@ def lies(pfad: Path) -> bytes:
 
 
 def lege_ab(ordner: Path, name: str, daten: bytes) -> None:
-    """Als `<name>.glb.gz` ablegen. Erst vollständig schreiben, dann in einem Schritt tauschen."""
+    """Als `<name>.glb.gz` ablegen. Gilt ab sofort, auch wenn daneben eine Datei mit Datum in der Zukunft liegt."""
     if modellname(f"{name}.glb") != name:
         raise ValueError(name)
     puffer = BytesIO()
     with gzip.GzipFile(filename="", fileobj=puffer, mode="wb", compresslevel=6, mtime=0) as g:
         g.write(daten)
-    _tausche(ordner, f"{name}.glb.gz", puffer.getvalue())
+    _tausche(ordner, f"{name}.glb.gz", puffer.getvalue(), nach=_fassungen(ordner).get(name, [(0,)])[0][0] if ordner.is_dir() else 0)
 
 
-def _tausche(ordner: Path, datei: str, inhalt: bytes) -> None:
+def _tausche(ordner: Path, datei: str, inhalt: bytes, nach: int = 0) -> None:
+    """Erst vollständig schreiben, dann in einem Schritt tauschen. Das Datum liegt immer nach `nach`."""
     ordner.mkdir(exist_ok=True)
     kennung, vorlaeufig = tempfile.mkstemp(prefix=".neu-", dir=ordner)
     try:
@@ -133,6 +155,8 @@ def _tausche(ordner: Path, datei: str, inhalt: bytes) -> None:
             roh.flush()
             os.fsync(roh.fileno())
         os.chmod(vorlaeufig, 0o644)
+        if os.stat(vorlaeufig).st_mtime_ns <= nach:
+            os.utime(vorlaeufig, ns=(nach + 2_000_000_000,) * 2)  # manche Dateisysteme kennen nur gerade Sekunden
         os.replace(vorlaeufig, ordner / datei)
     except BaseException:
         Path(vorlaeufig).unlink(missing_ok=True)

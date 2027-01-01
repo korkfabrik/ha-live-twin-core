@@ -35,6 +35,8 @@ Geräte & Dienste, HA Live Twin Core, Zahnrad, „Modell hochladen“. Das geht 
 
 Dateien direkt in `/config/live_twin/` legen oder ersetzen, zum Beispiel über Samba. Den Ordner legst du an, falls es ihn noch nicht gibt. Auch das gilt sofort, geprüft wird hier nichts.
 
+Liegen `eg.glb` und `eg.glb.gz` nebeneinander, entscheidet das Datum der Datei. Beim Kopieren bleibt oft das alte Datum erhalten, dann gilt weiter die andere. Welche Datei gerade gilt, siehst du beim Zahnrad, die verdeckte steht dort durchgestrichen. Hochladen und Aktualisieren gelten immer.
+
 ### 3. Von einer Netzwerkfreigabe holen
 
 Dein Rechner legt neue Modelle auf einer Netzwerkfreigabe ab, Home Assistant holt sie dort.
@@ -84,6 +86,7 @@ Ein neues Modell erscheint beim nächsten Laden der Karte. Der Browser fragt jed
 | „Das ist kein vollständiges GLB-Modell“ | Datei abgebrochen, falsches Format (etwa `.gltf` oder `.zip`) |
 | „Diesen Ordner gibt es nicht …“ | Netzwerkspeicher nicht verbunden oder Pfad vertippt |
 | Neue YAML erscheint nicht als Update | Schreibfehler, Grund im Protokoll. Oder `etagen` fehlt, oder sie liegt in einem Unterordner |
+| Neues Modell im Ordner, die Karte zeigt das alte | Zwei Fassungen, die andere hat das neuere Datum. Das Zahnrad zeigt, welche gilt |
 | „Hausmodelle“ ist nicht verfügbar | Die Freigabe antwortet nicht, die Karte läuft weiter |
 
 ## Entwickeln

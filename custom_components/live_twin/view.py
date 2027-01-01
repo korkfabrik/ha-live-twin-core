@@ -31,15 +31,13 @@ class ModellView(HomeAssistantView):
             raise web.HTTPNotFound
         if ist_yaml(name):
             return await self._karte(request, name)
-        fund = await self._hass.async_add_executor_job(oeffne, self._ordner, name)
+        fund = await self._hass.async_add_executor_job(oeffne, self._ordner, name, lambda k: any(t.value in (k, "*") for t in request.if_none_match or ()))
         if fund is None:
             raise web.HTTPNotFound
         inhalt, kennung, gepackt = fund
         # Der Browser darf die Datei behalten, fragt aber jedes Mal nach, ob sie noch gilt
         kopf = {hdrs.CACHE_CONTROL: "private, no-cache", hdrs.ETAG: f'"{kennung}"'}
-        if any(t.value in (kennung, "*") for t in request.if_none_match or ()):
-            if not isinstance(inhalt, bytes):
-                await self._hass.async_add_executor_job(inhalt.close)
+        if inhalt is None:
             return web.Response(status=HTTPStatus.NOT_MODIFIED, headers=kopf)
         kopf["X-Content-Type-Options"] = "nosniff"
         return web.Response(body=inhalt, content_type="application/gzip" if gepackt else "model/gltf-binary", headers=kopf)

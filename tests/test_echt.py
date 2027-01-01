@@ -194,7 +194,8 @@ async def ablauf(u, cfg):
         (frei / "haus_v49.yaml").unlink()
         (eigen / "haus_v49.yaml").write_bytes(KARTE)
         f = await sende(optionen, {"handler": eintrag})
-        assert f["description_placeholders"] == {"modelle": "eg, og", "karten": "`/api/live_twin/haus_v49.yaml`"}
+        platz = f["description_placeholders"]
+        assert platz["karten"] == "`/api/live_twin/haus_v49.yaml`" and "- **eg**: eg.glb.gz, " in platz["modelle"] and "~~eg.glb, " in platz["modelle"]
 
         # --- Freigabe fällt aus: Haus bleibt da, auch nach dem Neuladen. Danach geht es weiter
         frei.rename(cfg / "weg")
